@@ -35,6 +35,11 @@ const LAWS = [ // ENTWURF: 3 Gesetze wirken digital, die übrigen sind Tischrege
   { id: 'handel', name: 'Handelsförderung', desc: 'Tischregel: Tauschgeschäfte zwischen Spielern sind gebührenfrei.' },
 ];
 const LAW_ROUNDS = 3, FUND_AMOUNT = 100; // Gesetzesdauer: 3 Runden des Bürgermeisters (Vorschlag); Förderprogramm: 100 G pro Spieler aus der Bank (Entwurf)
+// Verträge / Gericht (ENTWURF: Geldstrafen-Tabelle und Ablauf sind Vorschläge laut Übergabe Kap. 12/14)
+const CONTRACT_TYPES = ['Grundstückskauf', 'Vermietung/Leasing', 'Kaufoption', 'Vorkaufsrecht', 'Privater Kredit', 'Ratenzahlung', 'Schuldenerlass', 'Garantie', 'Tausch', 'Handelsvereinbarung', 'Gewinnbeteiligung', 'Kooperation', 'Exklusivvereinbarung', 'Geheimhaltungsvereinbarung', 'Sonstiges'];
+const CASE_CATS = { 'Vertragsbruch': 150, 'Betrug': 300, 'Verweigerte Zahlung': 100, 'Regelverletzung': 100, 'Polizeiverdacht': 200 }; // feste Geldstrafen je Kategorie (an Frei Parken)
+const VERDICTS = ['Freispruch', 'Rückzahlung', 'Schadensersatz', 'Vertragserfüllung', 'Geldstrafe', 'Verwarnung'], BROKER_RATE = 0.05;
+const txt = (v, n = 300) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 const START = { G: 2500, D: 300, P: 3000 }, BANK_G = 100000;
 const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -80,6 +85,17 @@ function resolveVote(g) {
   else if (passed) (g.laws ||= []).push({ id: law.id, until: ((g.los || {})[m.id] || 0) + LAW_ROUNDS });
   news(g, `🏛️ ${law.name} ${passed ? 'angenommen' : 'abgelehnt'} (Ja ${yes} · Nein ${no})`); g.vote = null;
 }
+const pname = (g, id) => id ? (g.players.find(p => p.id === id)?.name || '?') : 'Bank';
+const roleOf = (g, pid) => g.players.find(p => p.id === pid)?.role;
+const involved = (g, c, pid) => pid === c.plaintiff || pid === c.defendant || pid === g.hostId || roleOf(g, pid) === 'polizeichef' || c.jurors.includes(pid) || c.lawyers.some(l => l.pid === pid && l.accepted);
+const validVerdict = (c, v) => VERDICTS.includes(v) && !((v === 'Rückzahlung' || v === 'Schadensersatz') && !c.amount);
+function execVerdict(g, c, v) {
+  const amt = v === 'Geldstrafe' ? CASE_CATS[c.category] : (v === 'Rückzahlung' || v === 'Schadensersatz') ? c.amount : 0; // negative Kontostände sind laut Regeln erlaubt
+  if (amt) { g.accounts[c.defendant].G -= amt; if (v === 'Geldstrafe') parkOf(g).G += amt; else g.accounts[c.plaintiff].G += amt;
+    g.log.push({ t: Date.now(), type: 'gerichtsurteil', from: c.defendant, to: v === 'Geldstrafe' ? null : c.plaintiff, cur: 'G', amt, note: `${v} · ${c.category}` }); }
+  c.verdict = { type: v, amount: amt }; c.status = 'abgeschlossen';
+  news(g, `⚖️ Urteil ${pname(g, c.plaintiff)} ./. ${pname(g, c.defendant)} (${c.category}): ${v}${amt ? ` – ${amt} G` : ''}`);
+}
 const heldOf = (g, pid, id) => ((g.hold || {})[pid] || {})[id] || 0;
 function stocksOf(g) {
   if (!g.stocks) { const p = {}; COMPANIES.forEach(c => p[c[0]] = 100); g.stocks = { prices: { ...p }, prev: { ...p }, deck: [], last: null }; g.hold ||= {}; }
@@ -90,7 +106,7 @@ function view(g, pid) {
   const me = g.players.find(p => p.id === pid);
   return {
     code: g.code, name: g.name, max: g.max, status: g.status, hostId: g.hostId, me: pid, round: g.round || 0,
-    players: g.players.map(p => ({ id: p.id, name: p.name, role: p.role, bot: !!p.bot, online: p.bot || online.has(p.id) })),
+    players: g.players.map(p => ({ id: p.id, name: p.name, role: p.role, bot: !!p.bot, insolvent: (g.bankrupt || []).some(x => x.pid === p.id && x.status === 'bestätigt'), online: p.bot || online.has(p.id) })),
     bots: pid === g.hostId ? g.players.filter(p => p.bot).map(p => ({ name: p.name, token: p.token })) : [], // nur der Spielleiter darf zwischen Testspielern wechseln
     account: g.status === 'running' && me ? g.accounts[pid] : null, // Konten nur für den Besitzer sichtbar
     pending: g.status === 'running' ? (g.pending || []).filter(r => r.pid === pid || approverId(g, r.pid) === pid).map(r => ({ id: r.id, pid: r.pid, canApprove: approverId(g, r.pid) === pid })) : [],
@@ -99,12 +115,17 @@ function view(g, pid) {
     stocks: g.status === 'running' ? (() => { const st = stocksOf(g); return { last: st.last, companies: COMPANIES.map(([id, name, sector]) => ({ id, name, sector, price: st.prices[id], prev: st.prev[id], held: heldOf(g, pid, id), avg: heldOf(g, pid, id) ? Math.round((((g.cost || {})[pid] || {})[id] ?? heldOf(g, pid, id) * 100) / heldOf(g, pid, id)) : 0 })) }; })() : null,
     rnd: rnd(g, pid), used: usedMap(g, pid), freeArmed: !!(g.freeSell || {})[pid], secrets: (g.secrets || {})[pid] || [], news: (g.news || []).slice(-15).reverse(),
     laws: g.status === 'running' ? { library: LAWS, active: activeLaws(g), vote: g.vote ? { id: g.vote.id, lawId: g.vote.lawId, name: g.vote.lawId === 'fund' ? 'Förderprogramm' : LAWS.find(x => x.id === g.vote.lawId).name, desc: g.vote.lawId === 'fund' ? `Jeder Spieler erhält ${FUND_AMOUNT} G von der Bank.` : LAWS.find(x => x.id === g.vote.lawId).desc, voted: Object.keys(g.vote.votes).length, total: g.players.length, mine: g.vote.votes[pid] } : null } : null,
-    auctions: (g.auctions || []).slice(-12).reverse().map(a => { const top = a.bids.reduce((m, b) => !m || b.amt > m.amt ? b : m, null); return { id: a.id, title: a.title, seller: a.seller, min: a.min, high: top && { pid: top.pid, amt: top.amt }, bids: a.bids.length, status: a.status, winner: a.winner, final: a.final, canClose: a.status === 'open' && (a.seller === pid || pid === g.hostId) }; }),
+    meta: { contractTypes: CONTRACT_TYPES, cats: CASE_CATS, verdicts: VERDICTS },
+    contracts: (g.contracts || []).filter(c => c.parties.includes(pid)).slice(-20).reverse().map(c => ({ id: c.id, type: c.type, title: c.title, text: c.text, parties: c.parties.map(p => ({ pid: p, ok: !!c.accepted[p] })), amount: c.amount, payer: c.payer, payee: c.payee, broker: c.broker, status: c.status, ended: Object.keys(c.ended).length, myEnd: !!c.ended[pid], myOk: !!c.accepted[pid] })),
+    cases: (g.cases || []).filter(c => involved(g, c, pid)).slice(-15).reverse().map(c => ({ id: c.id, no: c.no, plaintiff: c.plaintiff, defendant: c.defendant, category: c.category, desc: c.desc, amount: c.amount, status: c.status, fine: CASE_CATS[c.category], lawyers: c.lawyers, evidence: c.evidence, verdict: c.verdict, isJuror: c.jurors.includes(pid), myVote: c.votes[pid], jurors: pid === g.hostId ? c.jurors : undefined, note: c.note })),
+    market: { closed: !!(g.market || {}).closed, offers: ((g.market || {}).offers || []).filter(o => o.status === 'offen' || o.seller === pid || o.buyer === pid).slice(-25).reverse().map(o => ({ id: o.id, seller: o.seller, title: o.title, price: o.price, status: o.status, buyer: o.seller === pid || o.buyer === pid ? o.buyer : undefined })) },
+    poker: (g.poker || []).slice(-8).reverse().map(t => ({ id: t.id, by: t.by, official: t.official, title: t.title, players: Object.entries(t.stakes).map(([p, a]) => ({ pid: p, stake: a })), pot: Object.values(t.stakes).reduce((x, y) => x + y, 0), status: t.status, winners: t.winners, canClose: t.status === 'open' && (t.by === pid || pid === g.hostId || (t.official && roleOf(g, pid) === 'casino')) })),
+    bankrupt: (g.bankrupt || []).filter(x => x.status !== 'abgelehnt'),
     final: g.status === 'ended' ? g.final : null, property: g.status === 'running' && pid === g.hostId ? (g.property || {}) : null,
     parking: g.status === 'running' ? (g.freepark || { G: 0 }).G : 0,
     payouts: (g.payouts || []).filter(r => r.pid === pid || approverId(g, r.pid) === pid).map(r => ({ id: r.id, pid: r.pid, source: r.source, amount: r.amount, note: r.note, canDecide: approverId(g, r.pid) === pid })),
     bank: me?.role === 'bankdirektor' ? g.bank : null,
-    log: g.status === 'running' && me ? g.log.filter(l => me.role === 'bankdirektor' || l.from === pid || l.to === pid).slice(-60).reverse() : [],
+    log: g.status === 'running' && me ? g.log.filter(l => me.role === 'bankdirektor' || l.from === pid || l.to === pid).slice(-60).reverse().map(l => l.privNote && l.from !== pid && l.to !== pid ? { ...l, privNote: undefined } : l) : [],
     roles: Object.fromEntries(Object.entries(ROLES).map(([k, v]) => [k, { name: v[0], salary: v[1] }])),
   };
 }
@@ -217,8 +238,10 @@ const actions = {
     if (!['G', 'D'].includes(b.cur)) throw new Err('Nur G und D können überwiesen werden');
     if (!Number.isInteger(amt) || amt <= 0 || amt > 1e7) throw new Err('Ungültiger Betrag');
     if (g.accounts[me.id][b.cur] < amt) throw new Err(`Nicht genug ${b.cur}`);
+    const priv0 = !!b.private && b.cur === 'D'; if (priv0 && (g.market || {}).closed) throw new Err('Der Schwarzmarkt ist gerade geschlossen');
     g.accounts[me.id][b.cur] -= amt; g.accounts[to.id][b.cur] += amt;
-    g.log.push({ t: Date.now(), type: 'überweisung', from: me.id, to: to.id, cur: b.cur, amt, note: clean(b.note) });
+    const priv = priv0;
+    g.log.push({ t: Date.now(), type: priv ? 'schwarzmarkt' : 'überweisung', from: me.id, to: to.id, cur: b.cur, amt, note: priv ? '' : clean(b.note), privNote: priv ? clean(b.note) : undefined });
   },
   convert(g, me, b) { // G oder D -> P (1:1), erst nach 3 eigenen LOS-Gehältern, nie zurück
     if (g.status !== 'running') throw new Err('Spiel läuft nicht');
@@ -347,30 +370,132 @@ const actions = {
   lawClose(g, me) {
     if (!g.vote) throw new Err('Keine Abstimmung offen'); if (me.role !== 'buergermeister' && me.id !== g.hostId) throw new Err('Nur Bürgermeister oder Spielleiter', 403); resolveVote(g);
   },
-  // ---- Auktionen ----
-  auctionCreate(g, me, b) {
-    if (g.status !== 'running') throw new Err('Spiel läuft nicht'); const title = clean(b.title), min = Number(b.min) || 1, bank = !!b.bank;
-    if (!title) throw new Err('Bitte Objekt benennen (z. B. Parkstraße)'); if (!Number.isInteger(min) || min < 1 || min > 1e7) throw new Err('Ungültiges Mindestgebot');
-    if (bank && me.id !== g.hostId) throw new Err('Nur der Spielleiter versteigert unvergebene Grundstücke', 403);
-    if ((g.auctions || []).filter(a => a.status === 'open').length >= 5) throw new Err('Maximal 5 offene Auktionen');
-    (g.auctions ||= []).push({ id: rid(3), title, seller: bank ? null : me.id, min, bids: [], status: 'open', t: Date.now() });
+  // ---- Verträge ----
+  contractCreate(g, me, b) {
+    if (g.status !== 'running') throw new Err('Spiel läuft nicht'); const type = CONTRACT_TYPES.includes(b.ctype) ? b.ctype : null; if (!type) throw new Err('Bitte einen Vertragstyp wählen');
+    const title = clean(b.title), text = txt(b.text); if (!title || !text) throw new Err('Titel und Vertragsinhalt sind Pflicht');
+    const others = [...new Set((b.parties || []).filter(id => id !== me.id && g.players.some(p => p.id === id)))]; if (!others.length || others.length > 4) throw new Err('Wähle 1 bis 4 weitere Vertragspartner');
+    const amount = Number(b.amount) || 0; if (!Number.isInteger(amount) || amount < 0 || amount > 1e7) throw new Err('Ungültiger Betrag');
+    const parties = [me.id, ...others]; let payer = null, payee = null, broker = null;
+    if (amount > 0) { payer = b.payer; payee = b.payee; if (!parties.includes(payer) || !parties.includes(payee) || payer === payee) throw new Err('Zahler und Empfänger müssen verschiedene Vertragspartner sein'); }
+    if (b.broker) { const m = g.players.find(p => p.id === b.broker && p.role === 'makler'); if (!m || parties.includes(m.id)) throw new Err('Provision nur für einen Makler, der nicht selbst Vertragspartner ist'); if (!amount) throw new Err('Provision braucht einen Betrag'); broker = m.id; }
+    (g.contracts ||= []).push({ id: rid(3), type, title, text, parties, accepted: { [me.id]: true }, amount, payer, payee, broker, status: 'offen', ended: {}, t: Date.now() });
   },
-  auctionBid(g, me, b) {
-    const a = (g.auctions || []).find(x => x.id === b.auctionId && x.status === 'open'); if (!a) throw new Err('Auktion nicht gefunden');
-    const amt = Number(b.amount), top = a.bids.reduce((m, x) => Math.max(m, x.amt), 0);
-    if (a.seller === me.id) throw new Err('Du darfst nicht auf dein eigenes Objekt bieten'); if (!Number.isInteger(amt) || amt < a.min) throw new Err(`Mindestgebot: ${a.min} G`);
-    if (amt <= top) throw new Err(`Gebot muss über ${top} G liegen`); if (g.accounts[me.id].G < amt) throw new Err('Du hast nicht genug G für dieses (verbindliche) Gebot');
-    a.bids.push({ pid: me.id, amt, t: Date.now() });
-  },
-  auctionClose(g, me, b) {
-    const a = (g.auctions || []).find(x => x.id === b.auctionId && x.status === 'open'); if (!a) throw new Err('Auktion nicht gefunden');
-    if (a.seller !== me.id && me.id !== g.hostId) throw new Err('Nur Verkäufer oder Spielleiter', 403);
-    for (const bid of [...a.bids].sort((x, y) => y.amt - x.amt)) { // kann der Höchstbietende nicht zahlen, verfällt sein Gebot (VORSCHLAG), der Nächste kommt dran
-      if (g.accounts[bid.pid].G < bid.amt) { g.log.push({ t: Date.now(), type: 'gebot_verfallen', from: bid.pid, to: null, cur: 'G', amt: bid.amt, note: a.title }); continue; }
-      g.accounts[bid.pid].G -= bid.amt; if (a.seller) g.accounts[a.seller].G += bid.amt; else g.bank.G += bid.amt;
-      g.log.push({ t: Date.now(), type: 'auktion', from: bid.pid, to: a.seller, cur: 'G', amt: bid.amt, note: a.title }); a.winner = bid.pid; a.final = bid.amt; break;
+  contractAccept(g, me, b) { // gilt erst nach Zustimmung ALLER Beteiligten
+    const c = (g.contracts || []).find(x => x.id === b.contractId && x.status === 'offen' && x.parties.includes(me.id)); if (!c) throw new Err('Vertrag nicht gefunden'); if (c.accepted[me.id]) throw new Err('Du hast schon zugestimmt');
+    if (c.parties.every(p => p === me.id || c.accepted[p])) {
+      if (c.amount > 0 && g.accounts[c.payer].G < c.amount) throw new Err(`${pname(g, c.payer)} hat nicht genug G für die vereinbarte Zahlung`);
+      if (c.amount > 0) { g.accounts[c.payer].G -= c.amount; g.accounts[c.payee].G += c.amount; g.log.push({ t: Date.now(), type: 'vertrag_zahlung', from: c.payer, to: c.payee, cur: 'G', amt: c.amount, note: c.title });
+        if (c.broker) { const fee = Math.round(c.amount * BROKER_RATE); g.accounts[c.payee].G -= fee; g.accounts[c.broker].G += fee; g.log.push({ t: Date.now(), type: 'maklerprovision', from: c.payee, to: c.broker, cur: 'G', amt: fee, note: `5 % · ${c.title}` }); } }
+      c.status = 'gültig';
     }
-    a.status = 'closed'; news(g, `🔨 Auktion „${a.title}“: ${a.winner ? `${g.players.find(p => p.id === a.winner).name} erhält den Zuschlag für ${a.final} G` : 'kein Verkauf'}`);
+    c.accepted[me.id] = true;
+  },
+  contractDecline(g, me, b) { const c = (g.contracts || []).find(x => x.id === b.contractId && x.status === 'offen' && x.parties.includes(me.id)); if (!c) throw new Err('Vertrag nicht gefunden'); c.status = 'abgelehnt'; },
+  contractEnd(g, me, b) { // einvernehmliche Kündigung: alle müssen zustimmen
+    const c = (g.contracts || []).find(x => x.id === b.contractId && x.status === 'gültig' && x.parties.includes(me.id)); if (!c) throw new Err('Vertrag nicht gefunden'); c.ended[me.id] = true; if (c.parties.every(p => c.ended[p])) c.status = 'beendet';
+  },
+  // ---- Gericht ----
+  courtFile(g, me, b) {
+    if (g.status !== 'running') throw new Err('Spiel läuft nicht'); const def = g.players.find(p => p.id === b.defendantId); if (!def || def.id === me.id) throw new Err('Ungültiger Beklagter');
+    if (!(b.category in CASE_CATS)) throw new Err('Bitte eine Kategorie wählen'); const desc = txt(b.desc); if (!desc) throw new Err('Bitte den Vorwurf beschreiben'); const amount = Number(b.amount) || 0; if (!Number.isInteger(amount) || amount < 0 || amount > 1e7) throw new Err('Ungültiger Betrag');
+    if (b.contractId && !(g.contracts || []).some(c => c.id === b.contractId && c.parties.includes(me.id) && c.parties.includes(def.id))) throw new Err('Der Vertrag muss euch beide betreffen');
+    if ((g.cases || []).filter(c => c.plaintiff === me.id && ['eingereicht', 'verhandlung', 'jury', 'entscheidung'].includes(c.status)).length >= 3) throw new Err('Maximal 3 offene Fälle');
+    (g.cases ||= []).push({ id: rid(3), no: (g.caseNo = (g.caseNo || 0) + 1), plaintiff: me.id, defendant: def.id, category: b.category, desc, amount, contractId: b.contractId || null, status: 'eingereicht', lawyers: [], evidence: [], jurors: [], votes: {}, t: Date.now() });
+  },
+  courtAdmit(g, me, b) { // Beschwerde bei der Spielleitung: nur sie lässt ein Verfahren zu
+    if (me.id !== g.hostId) throw new Err('Nur der Spielleiter', 403); const c = (g.cases || []).find(x => x.id === b.caseId && x.status === 'eingereicht'); if (!c) throw new Err('Fall nicht gefunden');
+    if (!b.approve) { c.status = 'abgewiesen'; c.note = txt(b.note, 100) || 'Kein Gerichtsfall (z. B. schlechter Handel oder Meinungsverschiedenheit)'; return; }
+    c.status = 'verhandlung'; const k = (g.contracts || []).find(x => x.id === c.contractId);
+    if (k) c.evidence.push({ id: rid(3), by: null, kind: 'vertrag', text: `Vertrag „${k.title}“ (${k.type}): ${k.text}${k.amount ? ` · ${k.amount} G von ${pname(g, k.payer)} an ${pname(g, k.payee)}` : ''} · Partner: ${k.parties.map(p => pname(g, p)).join(', ')}`, t: Date.now() });
+  },
+  courtEvidence(g, me, b) {
+    const c = (g.cases || []).find(x => x.id === b.caseId && x.status === 'verhandlung'); if (!c) throw new Err('Kein laufendes Verfahren'); let text = txt(b.text), kind = b.kind, who;
+    if (me.role === 'polizeichef' && me.id !== c.plaintiff && me.id !== c.defendant) { kind = 'ermittlung'; who = 'Polizeichef'; const sec = ((g.secrets || {})[me.id] || []).find(x => x.id === b.secretId); if (sec) text = sec.text; }
+    else { const ly = c.lawyers.find(l => l.pid === me.id && l.accepted), side = me.id === c.plaintiff ? 'plaintiff' : me.id === c.defendant ? 'defendant' : ly?.side; if (!side) throw new Err('Du bist an diesem Fall nicht beteiligt', 403);
+      if (!['beweis', 'aussage', 'antrag'].includes(kind)) throw new Err('Ungültige Art'); who = `${ly ? 'Anwalt ' : ''}${side === 'plaintiff' ? 'Kläger' : 'Beklagter'}`; }
+    if (!text) throw new Err('Bitte Text eingeben'); c.evidence.push({ id: rid(3), by: me.id, who, kind, text, t: Date.now() });
+  },
+  lawyerHire(g, me, b) {
+    const c = (g.cases || []).find(x => x.id === b.caseId && ['eingereicht', 'verhandlung'].includes(x.status)); if (!c || (me.id !== c.plaintiff && me.id !== c.defendant)) throw new Err('Fall nicht gefunden');
+    const ly = g.players.find(p => p.id === b.lawyerId && p.role === 'anwalt'); if (!ly || ly.id === c.plaintiff || ly.id === c.defendant) throw new Err('Bitte den Rechtsanwalt wählen (kein Beteiligter)');
+    const fee = Number(b.fee); if (!Number.isInteger(fee) || fee < 0 || fee > 1e6) throw new Err('Ungültige Gebühr'); const side = me.id === c.plaintiff ? 'plaintiff' : 'defendant';
+    if (c.lawyers.some(l => l.pid === ly.id && l.side !== side)) throw new Err('Der Anwalt vertritt schon die Gegenseite'); if (c.lawyers.some(l => l.side === side)) throw new Err('Deine Seite hat schon einen Anwalt');
+    c.lawyers.push({ pid: ly.id, side, fee, client: me.id, accepted: false });
+  },
+  lawyerAnswer(g, me, b) {
+    const c = (g.cases || []).find(x => x.id === b.caseId), l = c && c.lawyers.find(x => x.pid === me.id && !x.accepted); if (!l) throw new Err('Keine offene Mandatsanfrage');
+    if (!b.accept) { c.lawyers = c.lawyers.filter(x => x !== l); return; }
+    if (g.accounts[l.client].G < l.fee) throw new Err('Der Mandant hat nicht genug G für die Gebühr');
+    g.accounts[l.client].G -= l.fee; g.accounts[me.id].G += l.fee; l.accepted = true; g.log.push({ t: Date.now(), type: 'anwaltsgebühr', from: l.client, to: me.id, cur: 'G', amt: l.fee, note: `Fall ${c.no}` });
+  },
+  courtClose(g, me, b) { // Anhörung beenden → Jury aus zwei unbeteiligten Spielern (VORSCHLAG); zu wenige → Spielleitung entscheidet
+    if (me.id !== g.hostId) throw new Err('Nur der Spielleiter', 403); const c = (g.cases || []).find(x => x.id === b.caseId && x.status === 'verhandlung'); if (!c) throw new Err('Kein laufendes Verfahren');
+    const el = shuffle(g.players.filter(p => ![c.plaintiff, c.defendant, g.hostId].includes(p.id) && p.role !== 'polizeichef' && !c.lawyers.some(l => l.accepted && l.pid === p.id)).map(p => p.id));
+    if (el.length >= 2) { c.jurors = el.slice(0, 2); c.pool = el.slice(2); c.status = 'jury'; } else c.status = 'entscheidung';
+  },
+  courtVote(g, me, b) {
+    const c = (g.cases || []).find(x => x.id === b.caseId && x.status === 'jury' && x.jurors.includes(me.id)); if (!c) throw new Err('Du bist kein Geschworener in diesem Fall', 403);
+    if (c.votes[me.id]) throw new Err('Du hast schon abgestimmt'); if (!validVerdict(c, b.verdict)) throw new Err('Ungültiges Urteil'); c.votes[me.id] = b.verdict;
+    if (!c.jurors.every(j => c.votes[j])) return; const tally = {}; Object.values(c.votes).forEach(v => tally[v] = (tally[v] || 0) + 1); const win = Object.keys(tally).find(v => tally[v] >= 2);
+    if (win) return execVerdict(g, c, win); if (c.jurors.length === 2 && c.pool.length) { c.jurors.push(c.pool[0]); return; } c.status = 'entscheidung';
+  },
+  courtDecide(g, me, b) {
+    if (me.id !== g.hostId) throw new Err('Nur der Spielleiter', 403); const c = (g.cases || []).find(x => x.id === b.caseId && x.status === 'entscheidung'); if (!c) throw new Err('Fall wartet nicht auf die Spielleitung');
+    if (!validVerdict(c, b.verdict)) throw new Err('Ungültiges Urteil'); execVerdict(g, c, b.verdict);
+  },
+  policeInvestigate(g, me, b) { // eine Untersuchung pro Runde; Ergebnis nur für den Polizeichef, er legt es dem Gericht vor
+    if (me.role !== 'polizeichef') throw new Err('Nur der Polizeichef', 403); const t = g.players.find(p => p.id === b.targetId); if (!t || t.id === me.id) throw new Err('Ungültiges Ziel');
+    const reason = txt(b.reason, 100); if (!reason) throw new Err('Begründung ist Pflicht (keine willkürlichen Untersuchungen)'); useAbility(g, me, 'investigate');
+    const rows = g.log.filter(l => l.from === t.id || l.to === t.id).slice(-12).map(l => `${l.type} ${l.amt} ${l.cur} (${pname(g, l.from)} → ${pname(g, l.to)})`);
+    addSecret(g, me.id, `Ermittlung gegen ${t.name} (${reason}): ${rows.join(' | ') || 'keine Buchungen'}`);
+  },
+  // ---- Schwarzmarkt (Inhalte privat, Transaktionen dokumentiert) ----
+  bmOffer(g, me, b) {
+    const m = (g.market ||= { closed: false, offers: [] }); if (m.closed) throw new Err('Der Schwarzmarkt ist geschlossen'); const title = clean(b.title), secret = txt(b.secret, 200), price = Number(b.price);
+    if (!title || !secret) throw new Err('Titel und geheimer Inhalt sind Pflicht'); if (!Number.isInteger(price) || price < 1 || price > 5000) throw new Err('Preis: 1 bis 5000 D'); if (m.offers.filter(o => o.seller === me.id && o.status === 'offen').length >= 5) throw new Err('Maximal 5 offene Angebote');
+    m.offers.push({ id: rid(3), seller: me.id, title, price, secret, status: 'offen', t: Date.now() });
+  },
+  bmBuy(g, me, b) {
+    const m = (g.market ||= { closed: false, offers: [] }), o = m.offers.find(x => x.id === b.offerId && x.status === 'offen'); if (!o) throw new Err('Angebot nicht gefunden'); if (m.closed) throw new Err('Der Schwarzmarkt ist geschlossen');
+    if (o.seller === me.id) throw new Err('Das ist dein eigenes Angebot'); if (g.accounts[me.id].D < o.price) throw new Err('Nicht genug D');
+    g.accounts[me.id].D -= o.price; g.accounts[o.seller].D += o.price; o.status = 'verkauft'; o.buyer = me.id; addSecret(g, me.id, `Schwarzmarkt „${o.title}“ (von ${pname(g, o.seller)}): ${o.secret}`);
+    g.log.push({ t: Date.now(), type: 'schwarzmarkt', from: me.id, to: o.seller, cur: 'D', amt: o.price, note: '', privNote: o.title });
+  },
+  bmWithdraw(g, me, b) { const o = ((g.market || {}).offers || []).find(x => x.id === b.offerId && x.status === 'offen' && x.seller === me.id); if (!o) throw new Err('Angebot nicht gefunden'); o.status = 'zurückgezogen'; },
+  bmClose(g, me, b) { if (me.id !== g.hostId) throw new Err('Nur der Spielleiter', 403); const m = (g.market ||= { closed: false, offers: [] }); m.closed = !!b.closed; news(g, m.closed ? '🚨 Razzia: Der Schwarzmarkt ist vorübergehend geschlossen.' : '🕶️ Der Schwarzmarkt ist wieder geöffnet.'); },
+  // ---- Poker & Casino (Chips physisch; die Seite führt Einsätze und Chipstände) ----
+  pokerOpen(g, me, b) {
+    if (g.status !== 'running') throw new Err('Spiel läuft nicht'); const official = !!b.official; if (official && me.role !== 'casino') throw new Err('Offizielle Casino-Ereignisse organisiert nur der Casino-Besitzer', 403);
+    if ((g.poker || []).filter(t => t.status === 'open').length >= 3) throw new Err('Maximal 3 offene Tische'); (g.poker ||= []).push({ id: rid(3), by: me.id, official, title: clean(b.title) || (official ? 'Casino-Ereignis' : 'Pokerrunde'), stakes: {}, status: 'open', t: Date.now() });
+  },
+  pokerJoin(g, me, b) {
+    const t = (g.poker || []).find(x => x.id === b.tableId && x.status === 'open'); if (!t) throw new Err('Tisch nicht gefunden'); const amt = Number(b.stake);
+    if (!Number.isInteger(amt) || amt < 1) throw new Err('Ungültiger Einsatz'); if (g.accounts[me.id].P < amt) throw new Err('Nicht genug P');
+    g.accounts[me.id].P -= amt; t.stakes[me.id] = (t.stakes[me.id] || 0) + amt; g.log.push({ t: Date.now(), type: 'poker_einsatz', from: me.id, to: null, cur: 'P', amt, note: t.title });
+  },
+  pokerPayout(g, me, b) {
+    const t = (g.poker || []).find(x => x.id === b.tableId && x.status === 'open'); if (!t) throw new Err('Tisch nicht gefunden');
+    if (!(t.by === me.id || me.id === g.hostId || (t.official && me.role === 'casino'))) throw new Err('Nur Tischleiter oder Spielleiter', 403);
+    const w = [...new Set(b.winnerIds || [])]; if (!w.length || !w.every(id => id in t.stakes)) throw new Err('Gewinner müssen Mitspieler am Tisch sein'); const pot = Object.values(t.stakes).reduce((x, y) => x + y, 0), share = Math.floor(pot / w.length);
+    w.forEach((id, i) => { const a = share + (i === 0 ? pot - share * w.length : 0); g.accounts[id].P += a; g.log.push({ t: Date.now(), type: 'poker_gewinn', from: null, to: id, cur: 'P', amt: a, note: t.title }); });
+    t.status = 'closed'; t.winners = w; news(g, `🃏 ${t.title}: ${w.map(id => pname(g, id)).join(', ')} gewinnt${w.length > 1 ? 'n' : ''} ${pot} P`);
+  },
+  pokerCancel(g, me, b) {
+    const t = (g.poker || []).find(x => x.id === b.tableId && x.status === 'open'); if (!t) throw new Err('Tisch nicht gefunden'); if (!(t.by === me.id || me.id === g.hostId)) throw new Err('Nur Tischleiter oder Spielleiter', 403);
+    for (const [id, a] of Object.entries(t.stakes)) { g.accounts[id].P += a; g.log.push({ t: Date.now(), type: 'poker_rückgabe', from: null, to: id, cur: 'P', amt: a, note: t.title }); } t.status = 'closed'; t.winners = [];
+  },
+  // ---- Insolvenz (nur dokumentieren – die Seite erklärt niemanden automatisch für insolvent und beendet nichts) ----
+  bankruptDeclare(g, me) {
+    if (g.status !== 'running') throw new Err('Spiel läuft nicht'); if ((g.bankrupt || []).some(x => x.pid === me.id && x.status !== 'abgelehnt')) throw new Err('Für dich gibt es schon einen Insolvenz-Eintrag');
+    (g.bankrupt ||= []).push({ pid: me.id, status: 'erklärt', creditor: null, note: '', t: Date.now() }); news(g, `⚠️ ${me.name} hat Insolvenz erklärt. Die Spielleitung prüft und bestätigt.`);
+  },
+  bankruptDecide(g, me, b) { // Spielleitung bestätigt (oder dokumentiert den Zustand selbst)
+    if (me.id !== g.hostId) throw new Err('Nur der Spielleiter', 403); const p = g.players.find(x => x.id === b.playerId); if (!p) throw new Err('Spieler nicht gefunden');
+    let r = (g.bankrupt ||= []).find(x => x.pid === p.id && x.status !== 'abgelehnt'); if (!r) { r = { pid: p.id, status: 'erklärt', creditor: null, note: '', t: Date.now() }; g.bankrupt.push(r); }
+    if (!b.approve) { r.status = 'abgelehnt'; news(g, `Insolvenz von ${p.name} nicht bestätigt – das Spiel geht normal weiter.`); return; }
+    const cred = b.creditorId === 'bank' ? 'bank' : g.players.some(x => x.id === b.creditorId && x.id !== p.id) ? b.creditorId : null; r.status = 'bestätigt'; r.creditor = cred; r.note = txt(b.note, 100);
+    news(g, `⚠️ Insolvenz von ${p.name} bestätigt. Gläubiger: ${cred ? pname(g, cred === 'bank' ? null : cred) : 'noch offen'}. Grundstücke gehen laut Regel an den Gläubiger – bitte am Tisch übertragen. Das Spiel läuft weiter.`);
   },
   // ---- Endabrechnung ----
   setProperty(g, me, b) { // Wert der Grundstücke/Häuser je Spieler (Bewertungsmethode noch offen → vom Spielleiter eingetragen)
