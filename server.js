@@ -28,7 +28,8 @@ function view(g, pid) {
   const me = g.players.find(p => p.id === pid);
   return {
     code: g.code, name: g.name, max: g.max, status: g.status, hostId: g.hostId, me: pid, round: g.round || 0,
-    players: g.players.map(p => ({ id: p.id, name: p.name, role: p.role, online: online.has(p.id) })),
+    players: g.players.map(p => ({ id: p.id, name: p.name, role: p.role, bot: !!p.bot, online: p.bot || online.has(p.id) })),
+    bots: pid === g.hostId ? g.players.filter(p => p.bot).map(p => ({ name: p.name, token: p.token })) : [], // nur der Spielleiter darf zwischen Testspielern wechseln
     account: g.status === 'running' && me ? g.accounts[pid] : null, // Konten nur für den Besitzer sichtbar
     pending: g.status === 'running' ? (g.pending || []).filter(r => r.pid === pid || approverId(g, r.pid) === pid).map(r => ({ id: r.id, pid: r.pid, canApprove: approverId(g, r.pid) === pid })) : [],
     los: (g.los || {})[pid] || 0,
@@ -66,6 +67,13 @@ const actions = {
     g.players = g.players.filter(p => p.id !== b.playerId);
     for (const c of clients[g.code] || []) if (c.pid === b.playerId) { c.res.write('event: kicked\ndata: {}\n\n'); }
   },
+  addBot(g, me) { // Testmodus: Spielleiter legt Testspieler an, um allein alles ausprobieren zu können
+    if (me.id !== g.hostId) throw new Err('Nur der Spielleiter', 403);
+    if (g.status !== 'lobby') throw new Err('Spiel läuft bereits');
+    if (g.players.length >= g.max) throw new Err('Die Lobby ist voll');
+    let n = 1; while (g.players.some(p => p.name === 'Test ' + n)) n++;
+    g.players.push({ id: rid(4), token: rid(16), name: 'Test ' + n, role: null, bot: true });
+  },
   leave(g, me) {
     if (g.status !== 'lobby') throw new Err('Spiel läuft bereits');
     if (me.id === g.hostId) throw new Err('Der Spielleiter kann nicht gehen');
@@ -98,7 +106,7 @@ const actions = {
     const miss = g.players.filter(p => !p.role); if (miss.length) throw new Err('Ohne Rolle: ' + miss.map(p => p.name).join(', '));
     g.status = 'running'; g.round = 1; g.startedAt = Date.now(); g.bank = { G: BANK_G }; g.accounts = {}; g.log = [];
     g.pending = [];
-    for (const p of g.players) { g.accounts[p.id] = { ...START }; for (const c of ['G', 'D', 'P']) g.log.push({ t: Date.now(), type: 'startkapital', from: null, to: p.id, cur: c, amt: START[c] }); }
+    for (const p of g.players) { g.accounts[p.id] = { ...START }; g.log.push({ t: Date.now(), type: 'startkapital', from: null, to: p.id, cur: 'G', amt: START.G, note: `+ ${START.D} D, ${START.P} P` }); }
   },
   // ---- Phase 2: Konten & Bank ----
   los(g, me) {

@@ -33,7 +33,7 @@ button.w{width:100%}.row{display:flex;gap:8px;align-items:center}.row>*{flex:1}.
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
 const $ = s => document.querySelector(s);
-const el = (t, a = {}, ...k) => { const e = document.createElement(t); for (const [x, v] of Object.entries(a)) x.startsWith('on') ? e[x] = v : x === 'class' ? e.className = v : e.setAttribute(x, v); k.flat().forEach(c => e.append(c)); return e; };
+const el = (t, a = {}, ...k) => { const e = document.createElement(t); for (const [x, v] of Object.entries(a)) x.startsWith('on') ? e[x] = v : x === 'class' ? e.className = v : v === false || v == null ? 0 : e.setAttribute(x, v === true ? '' : v); k.flat().forEach(c => e.append(c)); return e; };
 const S = { code: null, token: null, st: null, info: null, es: null };
 const urlCode = (location.pathname.match(/\/join\/([A-Za-z0-9]+)/) || [])[1] || new URLSearchParams(location.search).get('code');
 const fmt = n => n.toLocaleString('de-DE');
@@ -43,7 +43,8 @@ async function api(path, method = 'GET', data) {
   const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Fehler'); return j;
 }
 const act = (type, extra = {}) => api(`/games/${S.code}/action`, 'POST', { token: S.token, type, ...extra }).catch(e => showErr(e.message));
-function saveSession(c, t) { S.code = c; S.token = t; localStorage.setItem('mdlc', JSON.stringify({ c, t })); }
+function saveSession(c, t, isHost) { if (isHost) localStorage.setItem('mdlc_host', JSON.stringify({ c, t }));
+   S.code = c; S.token = t; localStorage.setItem('mdlc', JSON.stringify({ c, t })); }
 function clearSession() { localStorage.removeItem('mdlc'); S.es?.close(); S.code = S.token = S.st = null; history.replaceState(null, '', '/'); render(); }
 
 function connect() {
@@ -66,7 +67,7 @@ function home() {
   const mx = el('select', {}, [4, 5, 6, 7, 8, 9, 10].map(i => el('option', { value: i }, i + ' Spieler')));
   mx.value = 6;
   a.append(el('div', { class: 'card' }, el('h2', {}, 'Neues Spiel erstellen'), el('label', {}, 'Spielname'), n, el('label', {}, 'Dein Name'), h, el('label', {}, 'Maximale Spielerzahl'), mx,
-    el('button', { class: 'w', onclick: async () => { try { const r = await api('/games', 'POST', { name: n.value, hostName: h.value, max: mx.value }); saveSession(r.code, r.token); history.replaceState(null, '', '/'); connect(); } catch (e) { showErr(e.message); } } }, 'Spiel erstellen')));
+    el('button', { class: 'w', onclick: async () => { try { const r = await api('/games', 'POST', { name: n.value, hostName: h.value, max: mx.value }); saveSession(r.code, r.token, true); history.replaceState(null, '', '/'); connect(); } catch (e) { showErr(e.message); } } }, 'Spiel erstellen')));
   if (!urlCode) {
     const c = el('input', { maxlength: 6, placeholder: 'Spielcode', style: 'text-transform:uppercase' }), nm = el('input', { maxlength: 20, placeholder: 'Dein Name' });
     a.append(el('div', { class: 'card' }, el('h2', {}, 'Mit Code beitreten'), c, el('label', {}, 'Dein Name'), nm, el('button', { class: 'w sec', onclick: () => join(c.value.trim(), nm.value) }, 'Beitreten')));
@@ -81,8 +82,17 @@ async function joinUrl() {
   return `${base}/join/${S.st.code}`;
 }
 
+function switcher(a) { // Testmodus: Spielleiter wechselt zwischen sich und den Testspielern
+  if (S.st.bots?.length) localStorage.setItem('mdlc_bots', JSON.stringify({ c: S.code, list: S.st.bots }));
+  let H, B; try { H = JSON.parse(localStorage.getItem('mdlc_host')); B = JSON.parse(localStorage.getItem('mdlc_bots')); } catch { }
+  if (!H || H.c !== S.code || !B || B.c !== S.code || !B.list.length) return;
+  const opts = [{ name: 'Ich (Spielleiter)', token: H.t }, ...B.list];
+  const sel = el('select', { onchange: e => { S.code && (S.token = e.target.value, localStorage.setItem('mdlc', JSON.stringify({ c: S.code, t: S.token })), S.st = null, connect(), render()); } }, opts.map(o => el('option', { value: o.token }, '🧪 Spielen als: ' + o.name)));
+  sel.value = S.token; a.append(el('div', { class: 'card' }, sel));
+}
 function lobby() {
   const st = S.st, a = $('#app'), isHost = st.me === st.hostId, miss = st.players.filter(p => !p.role).length;
+  switcher(a);
   const card = el('div', { class: 'card' }, el('h2', {}, st.name), el('div', { class: 'mu' }, 'Spielcode'), el('div', { class: 'code' }, st.code));
   const link = el('div', { class: 'mu' }, 'Link wird erstellt …'), qr = el('div', { id: 'qr' });
   joinUrl().then(u => { link.textContent = u; if (window.QRCode) new QRCode(qr, { text: u, width: 180, height: 180 }); else qr.textContent = 'QR-Code braucht Internet (Bibliothek konnte nicht geladen werden). Link oder Code nutzen.';
@@ -90,7 +100,7 @@ function lobby() {
   card.append(qr, link, el('button', { class: 'sec w', onclick: async () => { const u = await joinUrl(); try { await navigator.clipboard.writeText(u); showErr(''); link.textContent = u + ' ✓ kopiert'; } catch { prompt('Link kopieren:', u); } } }, 'Link kopieren'));
   const list = el('div', { class: 'card' }, el('h2', {}, `Spieler ${st.players.length}/${st.max}`));
   for (const p of st.players) {
-    const row = el('div', { class: 'pl' }, el('div', {}, el('span', { class: 'dot' + (p.online ? ' on' : '') }), p.name, p.id === st.hostId ? el('span', { class: 'tag' }, 'Spielleiter') : '', p.id === st.me ? el('span', { class: 'tag' }, 'Du') : ''));
+    const row = el('div', { class: 'pl' }, el('div', {}, el('span', { class: 'dot' + (p.online ? ' on' : '') }), p.name, p.id === st.hostId ? el('span', { class: 'tag' }, 'Spielleiter') : '', p.id === st.me ? el('span', { class: 'tag' }, 'Du') : '', p.bot ? el('span', { class: 'tag', style: 'background:#888' }, 'Test') : ''));
     if (isHost) {
       const sel = el('select', { onchange: e => act('assign', { playerId: p.id, role: e.target.value || null }).then(() => render()) }, el('option', { value: '' }, '– Rolle wählen –'),
         Object.entries(st.roles).map(([k, r]) => el('option', { value: k }, `${r.name} (${r.salary} G)`)));
@@ -103,6 +113,7 @@ function lobby() {
   if (isHost) {
     a.append(el('div', { class: 'card' }, el('h2', {}, 'Spielleiter'),
       el('button', { class: 'sec w', onclick: () => act('randomize') }, '🎲 Rollen zufällig verteilen'),
+      el('button', { class: 'sec w', disabled: st.players.length >= st.max, onclick: () => act('addBot') }, '🧪 Testspieler hinzufügen (zum Alleine-Testen)'),
       el('button', { class: 'w', disabled: st.players.length < 4 || miss > 0, onclick: () => act('start') }, 'Spiel starten'),
       el('div', { class: 'mu', style: 'margin-top:8px' }, st.players.length < 4 ? `Noch ${4 - st.players.length} Spieler bis zum Mindestmaß (4).` : miss ? `${miss} Spieler ohne Rolle.` : 'Alles bereit.')));
   } else a.append(el('div', { class: 'card mu' }, 'Warte auf den Spielleiter …'), el('button', { class: 'sec w', onclick: async () => { await act('leave'); clearSession(); } }, 'Lobby verlassen'));
@@ -110,6 +121,7 @@ function lobby() {
 
 function game() {
   const st = S.st, a = $('#app'), me = st.players.find(p => p.id === st.me), r = st.roles[me.role];
+  switcher(a);
   a.append(el('div', { class: 'card' }, el('h2', {}, `${st.name} · Runde ${st.round}`), el('div', {}, 'Deine Rolle: ', el('b', {}, r.name)), el('div', { class: 'mu' }, `Gehalt bei eigenem Überqueren von LOS: ${r.salary} G`)));
   const ac = st.account;
   if (ac) a.append(el('div', { class: 'card' }, el('h2', {}, 'Dein Konto'), el('div', { class: 'bal' }, el('div', {}, el('b', {}, fmt(ac.G)), 'G'), el('div', {}, el('b', {}, fmt(ac.D)), 'D'), el('div', {}, el('b', {}, fmt(ac.P)), 'P'))));
