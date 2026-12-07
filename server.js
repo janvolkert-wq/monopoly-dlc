@@ -10,6 +10,14 @@ const ROLES = {
   anwalt: ['Rechtsanwalt', 250], investor: ['Investor', 250], normal1: ['Normalspieler 1', 200], normal2: ['Normalspieler 2', 200],
 };
 const TIERS = { 500: 550, 1000: 1100, 1500: 1650 }, LATE_FEE = 50, BONUS = 100;
+// Aktienmarkt (Kap. 9): 6 Firmen à 100 G. Ereigniskarten sind ein ENTWURF (Beispiele aus der Übergabe + wenige Ergänzungen)
+const COMPANIES = [['mt', 'MonopolTech', 'Technologie'], ['re', 'Royal Estates', 'Immobilien'], ['ge', 'Global Energy', 'Energie'], ['ff', 'FastFood Group', 'Gastronomie'], ['tx', 'TransportX', 'Transport'], ['gs', 'Gold & Silver', 'Rohstoffe']];
+const CARDS = [
+  { t: 'Technologie-Durchbruch', co: 'mt', pct: 20 }, { t: 'Sicherheitslücke', co: 'mt', pct: -20 }, { t: 'Immobilienboom', co: 're', pct: 20 },
+  { t: 'Energiequelle entdeckt', co: 'ge', pct: 25 }, { t: 'Börsenpanik', all: true, pct: -10 }, { t: 'Marktoptimismus', all: true, pct: 5 },
+  { t: 'Verkehrsstreik', co: 'tx', pct: -15 }, { t: 'Goldrausch', co: 'gs', pct: 20 }, { t: 'Gastro-Skandal', co: 'ff', pct: -15 },
+  { t: 'Dividende MonopolTech', co: 'mt', div: 5 }, { t: 'Dividende Royal Estates', co: 're', div: 5 },
+];
 const START = { G: 2500, D: 300, P: 3000 }, BANK_G = 100000;
 const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -23,6 +31,10 @@ function save() {
 const rid = n => crypto.randomBytes(n).toString('hex');
 const clients = {}; // code -> Set({res, pid})
 
+function stocksOf(g) {
+  if (!g.stocks) { const p = {}; COMPANIES.forEach(c => p[c[0]] = 100); g.stocks = { prices: { ...p }, prev: { ...p }, deck: [], last: null }; g.hold ||= {}; }
+  return g.stocks;
+}
 function view(g, pid) {
   const online = new Set([...(clients[g.code] || [])].map(c => c.pid));
   const me = g.players.find(p => p.id === pid);
@@ -33,7 +45,8 @@ function view(g, pid) {
     account: g.status === 'running' && me ? g.accounts[pid] : null, // Konten nur für den Besitzer sichtbar
     pending: g.status === 'running' ? (g.pending || []).filter(r => r.pid === pid || approverId(g, r.pid) === pid).map(r => ({ id: r.id, pid: r.pid, canApprove: approverId(g, r.pid) === pid })) : [],
     los: (g.los || {})[pid] || 0,
-    loans: (g.loans || []).filter(l => l.pid === pid || approverId(g, l.pid) === pid).map(l => ({ id: l.id, pid: l.pid, principal: l.principal, repay: l.repay, status: l.status, canDecide: l.status === 'requested' && approverId(g, l.pid) === pid, dueIn: l.status === 'active' ? l.dueLos - ((g.los || {})[l.pid] || 0) : null })),
+    loans: (g.loans || []).filter(l => l.pid === pid || approverId(g, l.pid) === pid).map(l => ({ id: l.id, pid: l.pid, principal: l.principal, repay: l.repay, status: l.status, canDecide: l.status === 'requested' && approverId(g, l.pid) === pid, deferred: !!l.deferred, canDefer: l.status === 'active' && !l.deferred && approverId(g, l.pid) === pid, dueIn: l.status === 'active' ? l.dueLos - ((g.los || {})[l.pid] || 0) : null })),
+    stocks: g.status === 'running' ? (() => { const st = stocksOf(g); return { last: st.last, companies: COMPANIES.map(([id, name, sector]) => ({ id, name, sector, price: st.prices[id], prev: st.prev[id], held: ((g.hold || {})[pid] || {})[id] || 0 })) }; })() : null,
     bank: me?.role === 'bankdirektor' ? g.bank : null,
     log: g.status === 'running' && me ? g.log.filter(l => me.role === 'bankdirektor' || l.from === pid || l.to === pid).slice(-60).reverse() : [],
     roles: Object.fromEntries(Object.entries(ROLES).map(([k, v]) => [k, { name: v[0], salary: v[1] }])),
@@ -58,6 +71,15 @@ function approverId(g, reqPid) { // Bankdirektor bestätigt; seine eigene Meldun
   const bank = g.players.find(p => p.role === 'bankdirektor');
   if (!bank || bank.id !== reqPid) return bank?.id;
   return g.hostId !== reqPid ? g.hostId : g.players.find(p => p.role === 'polizeichef')?.id;
+}
+function trade(g, me, b, buy) {
+  if (g.status !== 'running') throw new Err('Spiel läuft nicht');
+  const st = stocksOf(g), co = COMPANIES.find(c => c[0] === b.co), q = Number(b.qty);
+  if (!co) throw new Err('Unbekanntes Unternehmen'); if (!Number.isInteger(q) || q < 1 || q > 1000) throw new Err('Ungültige Stückzahl');
+  const h = ((g.hold ||= {})[me.id] ||= {}), cost = st.prices[co[0]] * q, acc = g.accounts[me.id];
+  if (buy) { if (acc.G < cost) throw new Err('Nicht genug G'); acc.G -= cost; g.bank.G += cost; h[co[0]] = (h[co[0]] || 0) + q; }
+  else { if ((h[co[0]] || 0) < q) throw new Err('So viele Aktien besitzt du nicht'); h[co[0]] -= q; acc.G += cost; g.bank.G -= cost; }
+  g.log.push({ t: Date.now(), type: buy ? 'aktienkauf' : 'aktienverkauf', from: buy ? me.id : null, to: buy ? null : me.id, cur: 'G', amt: cost, note: `${q} × ${co[1]} à ${st.prices[co[0]]} G` });
 }
 const actions = {
   kick(g, me, b) {
@@ -171,6 +193,29 @@ const actions = {
     g.log.push({ t: Date.now(), type: 'kredit_rückzahlung', from: me.id, to: null, cur: 'G', amt: l.repay });
     const done = g.loans.filter(x => x.pid === me.id && x.status === 'repaid').length; (g.bonus ||= {});
     if (done >= 2 && !g.bonus[me.id]) { g.bonus[me.id] = true; g.bank.G -= BONUS; g.accounts[me.id].G += BONUS; g.log.push({ t: Date.now(), type: 'kredit_bonus', from: null, to: me.id, cur: 'G', amt: BONUS, note: '2 Kredite zurückgezahlt' }); }
+  },
+  // ---- Aktienmarkt ----
+  stockBuy(g, me, b) { trade(g, me, b, true); },
+  stockSell(g, me, b) { trade(g, me, b, false); },
+  stockDraw(g, me) { // Spielleiter zieht die nächste Aktien-Ereigniskarte (Mischen ohne Zurücklegen)
+    if (me.id !== g.hostId) throw new Err('Nur der Spielleiter', 403);
+    if (g.status !== 'running') throw new Err('Spiel läuft nicht');
+    const st = stocksOf(g); if (!st.deck.length) st.deck = shuffle(CARDS.map((_, i) => i));
+    const c = CARDS[st.deck.pop()], cos = c.all ? COMPANIES.map(x => x[0]) : [c.co]; st.prev = { ...st.prices }; let desc = '';
+    if (c.pct) { for (const id of cos) st.prices[id] = Math.max(10, Math.round(st.prices[id] * (1 + c.pct / 100))); desc = `${c.all ? 'Alle Aktien' : COMPANIES.find(x => x[0] === c.co)[1]} ${c.pct > 0 ? '+' : ''}${c.pct} %`; }
+    if (c.div) {
+      let paid = 0; for (const [pid, h] of Object.entries(g.hold || {})) { const n = h[c.co] || 0; if (n && g.accounts[pid]) { const a = n * c.div; g.accounts[pid].G += a; g.bank.G -= a; paid += a; g.log.push({ t: Date.now(), type: 'dividende', from: null, to: pid, cur: 'G', amt: a, note: `${n} × ${c.div} G` }); } }
+      desc = `${COMPANIES.find(x => x[0] === c.co)[1]}: ${c.div} G pro Aktie (insgesamt ${paid} G ausgezahlt)`;
+    }
+    st.last = { title: c.t, desc, t: Date.now() };
+  },
+  // ---- Kredit-Zahlungsaufschub ----
+  loanDeferral(g, me, b) {
+    const l = (g.loans || []).find(x => x.id === b.loanId && x.status === 'active'); if (!l) throw new Err('Kredit nicht gefunden');
+    if (approverId(g, l.pid) !== me.id) throw new Err('Nur der Bankdirektor darf Aufschub gewähren', 403);
+    if (l.deferred) throw new Err('Für diesen Kredit wurde schon Aufschub gewährt');
+    l.deferred = true; l.dueLos += 1;
+    g.log.push({ t: Date.now(), type: 'zahlungsaufschub', from: null, to: l.pid, cur: 'G', amt: 0, note: '+1 LOS Frist', by: me.id });
   },
   bankbook(g, me, b) { // Ein-/Auszahlung durch den Bankdirektor, immer mit Begründung
     if (me.role !== 'bankdirektor') throw new Err('Nur der Bankdirektor', 403);
