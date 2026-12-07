@@ -23,6 +23,18 @@ const CARDS = [ // jede Firma hat Plus- UND Minus-Karten (sonst laufen Kurse unb
   { t: 'Dividende MonopolTech', co: 'mt', div: 5 }, { t: 'Dividende Royal Estates', co: 're', div: 5 }, { t: 'Dividende Global Energy', co: 'ge', div: 5 },
 ];
 const REVERT = 0.06, PRICE_MAX = 300, SELL_FEE = 0.05; // nach jeder Karte: 6 % Rückweg Richtung 100 G, Obergrenze 300 G, 5 % Gewinnsteuer beim Verkauf
+const LAWS = [ // ENTWURF: 3 Gesetze wirken digital, die übrigen sind Tischregeln (werden angezeigt, aber nicht automatisch durchgesetzt)
+  { id: 'trans', name: 'Transaktionssteuer', desc: 'Gewinnsteuer beim Aktienverkauf steigt auf 10 %.', digital: true },
+  { id: 'boerse', name: 'Börsenförderung', desc: 'Keine Gewinnsteuer beim Aktienverkauf.', digital: true },
+  { id: 'kredit', name: 'Kreditlimit', desc: 'Höchstens 1 Kredit pro Spieler gleichzeitig.', digital: true },
+  { id: 'luxus', name: 'Luxussteuer', desc: 'Tischregel: Das Luxussteuer-Feld kostet doppelt (an die Bank).' },
+  { id: 'grund', name: 'Grundsteuer', desc: 'Tischregel: Bei jedem LOS zahlt jeder 10 G pro eigener Straße an die Bank.' },
+  { id: 'entlast', name: 'Steuerentlastung', desc: 'Tischregel: Das Einkommensteuer-Feld kostet nur die Hälfte.' },
+  { id: 'wohnen', name: 'Wohnungsförderung', desc: 'Tischregel: Das erste Haus je Straße kostet 20 % weniger.' },
+  { id: 'miet', name: 'Mietbegrenzung', desc: 'Tischregel: Keine Miete über 500 G pro Feld.' },
+  { id: 'handel', name: 'Handelsförderung', desc: 'Tischregel: Tauschgeschäfte zwischen Spielern sind gebührenfrei.' },
+];
+const LAW_ROUNDS = 3, FUND_AMOUNT = 100; // Gesetzesdauer: 3 Runden des Bürgermeisters (Vorschlag); Förderprogramm: 100 G pro Spieler aus der Bank (Entwurf)
 const START = { G: 2500, D: 300, P: 3000 }, BANK_G = 100000;
 const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -36,6 +48,38 @@ function save() {
 const rid = n => crypto.randomBytes(n).toString('hex');
 const clients = {}; // code -> Set({res, pid})
 
+// ---- Runden: Jeder Spieler hat seine EIGENE Runde, sie beginnt mit seinem bestätigten LOS-Gehalt ----
+const rnd = (g, pid) => ((g.los || {})[pid] || 0) + 1;
+function useAbility(g, me, key, perGame) { // "einmal pro Runde" bzw. "einmal pro Spiel"
+  const u = ((g.used ||= {})[me.id] ||= {}), mark = perGame ? 'game' : rnd(g, me.id);
+  if (u[key] === mark) throw new Err(perGame ? 'Das geht nur einmal pro Spiel' : 'In dieser Runde schon benutzt – neue Runde mit deinem nächsten LOS');
+  u[key] = mark;
+}
+const usedMap = (g, pid) => Object.fromEntries(Object.entries((g.used || {})[pid] || {}).filter(([, m]) => m === 'game' || m === rnd(g, pid)).map(([k]) => [k, true]));
+const news = (g, text) => { (g.news ||= []).push({ t: Date.now(), text }); g.news = g.news.slice(-30); };
+const addSecret = (g, pid, text) => { ((g.secrets ||= {})[pid] ||= []).push({ id: rid(3), text, t: Date.now() }); };
+function prepDeck(st) { st.deck = st.deck.filter(i => i < CARDS.length); if (!st.deck.length) st.deck = shuffle(CARDS.map((_, i) => i)); return CARDS[st.deck[st.deck.length - 1]]; }
+const coName = id => COMPANIES.find(x => x[0] === id)[1];
+const describe = c => c.pct ? `${c.all ? 'Alle Aktien' : coName(c.co)} ${c.pct > 0 ? '+' : ''}${c.pct} %` : `${coName(c.co)}: ${c.div} G Dividende pro Aktie`;
+function activeLaws(g) {
+  const m = g.players.find(p => p.role === 'buergermeister'), now = m ? (g.los || {})[m.id] || 0 : 0;
+  return (g.laws || []).filter(l => now < l.until).map(l => ({ ...LAWS.find(x => x.id === l.id), left: l.until - now }));
+}
+const hasLaw = (g, id) => activeLaws(g).some(l => l.id === id);
+const sellRate = g => hasLaw(g, 'boerse') ? 0 : hasLaw(g, 'trans') ? 0.10 : SELL_FEE;
+function standings(g) {
+  const st = stocksOf(g);
+  return g.players.map(p => { const a = g.accounts[p.id], stocks = COMPANIES.reduce((n, c) => n + heldOf(g, p.id, c[0]) * st.prices[c[0]], 0), property = (g.property || {})[p.id] || 0,
+    debt = (g.loans || []).filter(l => l.pid === p.id && l.status === 'active').reduce((n, l) => n + l.repay, 0);
+    return { pid: p.id, name: p.name, role: p.role, G: a.G, D: a.D, P: a.P, stocks, property, debt, total: a.G + a.D + a.P + stocks + property - debt }; }).sort((x, y) => y.total - x.total);
+}
+function resolveVote(g) {
+  const v = g.vote, yes = Object.values(v.votes).filter(Boolean).length, no = Object.values(v.votes).length - yes, passed = yes > no; // Gleichstand = abgelehnt
+  const law = v.lawId === 'fund' ? { name: 'Förderprogramm', id: 'fund' } : LAWS.find(x => x.id === v.lawId), m = g.players.find(p => p.role === 'buergermeister');
+  if (passed && v.lawId === 'fund') { for (const p of g.players) { g.accounts[p.id].G += FUND_AMOUNT; g.bank.G -= FUND_AMOUNT; g.log.push({ t: Date.now(), type: 'förderprogramm', from: null, to: p.id, cur: 'G', amt: FUND_AMOUNT }); } }
+  else if (passed) (g.laws ||= []).push({ id: law.id, until: ((g.los || {})[m.id] || 0) + LAW_ROUNDS });
+  news(g, `🏛️ ${law.name} ${passed ? 'angenommen' : 'abgelehnt'} (Ja ${yes} · Nein ${no})`); g.vote = null;
+}
 const heldOf = (g, pid, id) => ((g.hold || {})[pid] || {})[id] || 0;
 function stocksOf(g) {
   if (!g.stocks) { const p = {}; COMPANIES.forEach(c => p[c[0]] = 100); g.stocks = { prices: { ...p }, prev: { ...p }, deck: [], last: null }; g.hold ||= {}; }
@@ -53,6 +97,10 @@ function view(g, pid) {
     los: (g.los || {})[pid] || 0,
     loans: (g.loans || []).filter(l => l.pid === pid || approverId(g, l.pid) === pid).map(l => ({ id: l.id, pid: l.pid, principal: l.principal, repay: l.repay, status: l.status, canDecide: l.status === 'requested' && approverId(g, l.pid) === pid, deferred: !!l.deferred, canDefer: l.status === 'active' && !l.deferred && approverId(g, l.pid) === pid, dueIn: l.status === 'active' ? l.dueLos - ((g.los || {})[l.pid] || 0) : null })),
     stocks: g.status === 'running' ? (() => { const st = stocksOf(g); return { last: st.last, companies: COMPANIES.map(([id, name, sector]) => ({ id, name, sector, price: st.prices[id], prev: st.prev[id], held: heldOf(g, pid, id), avg: heldOf(g, pid, id) ? Math.round((((g.cost || {})[pid] || {})[id] ?? heldOf(g, pid, id) * 100) / heldOf(g, pid, id)) : 0 })) }; })() : null,
+    rnd: rnd(g, pid), used: usedMap(g, pid), freeArmed: !!(g.freeSell || {})[pid], secrets: (g.secrets || {})[pid] || [], news: (g.news || []).slice(-15).reverse(),
+    laws: g.status === 'running' ? { library: LAWS, active: activeLaws(g), vote: g.vote ? { id: g.vote.id, lawId: g.vote.lawId, name: g.vote.lawId === 'fund' ? 'Förderprogramm' : LAWS.find(x => x.id === g.vote.lawId).name, desc: g.vote.lawId === 'fund' ? `Jeder Spieler erhält ${FUND_AMOUNT} G von der Bank.` : LAWS.find(x => x.id === g.vote.lawId).desc, voted: Object.keys(g.vote.votes).length, total: g.players.length, mine: g.vote.votes[pid] } : null } : null,
+    auctions: (g.auctions || []).slice(-12).reverse().map(a => { const top = a.bids.reduce((m, b) => !m || b.amt > m.amt ? b : m, null); return { id: a.id, title: a.title, seller: a.seller, min: a.min, high: top && { pid: top.pid, amt: top.amt }, bids: a.bids.length, status: a.status, winner: a.winner, final: a.final, canClose: a.status === 'open' && (a.seller === pid || pid === g.hostId) }; }),
+    final: g.status === 'ended' ? g.final : null, property: g.status === 'running' && pid === g.hostId ? (g.property || {}) : null,
     parking: g.status === 'running' ? (g.freepark || { G: 0 }).G : 0,
     payouts: (g.payouts || []).filter(r => r.pid === pid || approverId(g, r.pid) === pid).map(r => ({ id: r.id, pid: r.pid, source: r.source, amount: r.amount, note: r.note, canDecide: approverId(g, r.pid) === pid })),
     bank: me?.role === 'bankdirektor' ? g.bank : null,
@@ -85,15 +133,15 @@ function trade(g, me, b, buy) {
   if (g.status !== 'running') throw new Err('Spiel läuft nicht');
   const st = stocksOf(g), co = COMPANIES.find(c => c[0] === b.co), q = Number(b.qty);
   if (!co) throw new Err('Unbekanntes Unternehmen'); if (!Number.isInteger(q) || q < 1 || q > 1000) throw new Err('Ungültige Stückzahl');
-  const id = co[0], h = ((g.hold ||= {})[me.id] ||= {}), cb = ((g.cost ||= {})[me.id] ||= {}), price = st.prices[id], total = price * q, acc = g.accounts[me.id];
+  const id = co[0], h = ((g.hold ||= {})[me.id] ||= {}), cb = ((g.cost ||= {})[me.id] ||= {}), price = st.prices[id], total = price * q, acc = g.accounts[me.id], free = (g.freeSell ||= {})[me.id];
   if (cb[id] == null) cb[id] = (h[id] || 0) * 100; // Einstandswert (ältere Bestände: 100 G)
-  if (buy) { if (acc.G < total) throw new Err('Nicht genug G'); acc.G -= total; g.bank.G += total; h[id] = (h[id] || 0) + q; cb[id] += total;
+  if (buy) { if (acc.G < total) throw new Err('Nicht genug G'); if (free) delete g.freeSell[me.id]; acc.G -= total; g.bank.G += total; h[id] = (h[id] || 0) + q; cb[id] += total;
     g.log.push({ t: Date.now(), type: 'aktienkauf', from: me.id, to: null, cur: 'G', amt: total, note: `${q} × ${co[1]} à ${price} G` }); return; }
-  const held = h[id] || 0; if (held < q) throw new Err('So viele Aktien besitzt du nicht');
-  const basis = Math.round(cb[id] * q / held), profit = total - basis, fee = profit > 0 ? Math.round(profit * SELL_FEE) : 0;
+  const held = h[id] || 0; if (held < q) throw new Err('So viele Aktien besitzt du nicht'); if (free) delete g.freeSell[me.id];
+  const basis = Math.round(cb[id] * q / held), profit = total - basis, rate = free ? 0 : sellRate(g), fee = profit > 0 ? Math.round(profit * rate) : 0;
   h[id] -= q; cb[id] = h[id] ? cb[id] - basis : 0; acc.G += total - fee; g.bank.G -= total; parkOf(g).G += fee;
-  g.log.push({ t: Date.now(), type: 'aktienverkauf', from: null, to: me.id, cur: 'G', amt: total - fee, note: `${q} × ${co[1]} à ${price} G (Gewinn ${profit} G)` });
-  if (fee) g.log.push({ t: Date.now(), type: 'aktiengebühr', from: me.id, to: null, cur: 'G', amt: fee, note: '5 % Gewinn → Frei Parken' });
+  g.log.push({ t: Date.now(), type: 'aktienverkauf', from: null, to: me.id, cur: 'G', amt: total - fee, note: `${q} × ${co[1]} à ${price} G (Gewinn ${profit} G)${free ? ' · gebührenfrei' : ''}` });
+  if (fee) g.log.push({ t: Date.now(), type: 'aktiengebühr', from: me.id, to: null, cur: 'G', amt: fee, note: `${Math.round(rate * 100)} % Gewinn → Frei Parken` });
 }
 const actions = {
   kick(g, me, b) {
@@ -186,7 +234,7 @@ const actions = {
     if (g.status !== 'running') throw new Err('Spiel läuft nicht');
     const amt = Number(b.amount); if (!TIERS[amt]) throw new Err('Ungültige Kreditstufe');
     const mine = (g.loans ||= []).filter(l => l.pid === me.id && ['requested', 'active'].includes(l.status));
-    if (mine.length >= 2) throw new Err('Maximal 2 Kredite gleichzeitig');
+    const lim = hasLaw(g, 'kredit') ? 1 : 2; if (mine.length >= lim) throw new Err(`Maximal ${lim} Kredit${lim > 1 ? 'e' : ''} gleichzeitig`);
     if (mine.some(l => l.status === 'active' && (g.los || {})[me.id] > l.dueLos)) throw new Err('Du hast überfällige Schulden – erst zurückzahlen');
     if (!approverId(g, me.id)) throw new Err('Kein Bankdirektor vorhanden');
     g.loans.push({ id: rid(3), pid: me.id, principal: amt, repay: TIERS[amt], status: 'requested', t: Date.now() });
@@ -214,7 +262,7 @@ const actions = {
   stockDraw(g, me) { // Spielleiter zieht die nächste Aktien-Ereigniskarte (Mischen ohne Zurücklegen)
     if (me.id !== g.hostId) throw new Err('Nur der Spielleiter', 403);
     if (g.status !== 'running') throw new Err('Spiel läuft nicht');
-    const st = stocksOf(g); st.deck = st.deck.filter(i => i < CARDS.length); if (!st.deck.length) st.deck = shuffle(CARDS.map((_, i) => i));
+    const st = stocksOf(g); prepDeck(st);
     const c = CARDS[st.deck.pop()], cos = c.all ? COMPANIES.map(x => x[0]) : [c.co]; st.prev = { ...st.prices }; let desc = '';
     if (c.pct) { for (const id of cos) st.prices[id] = Math.max(10, Math.round(st.prices[id] * (1 + c.pct / 100))); desc = `${c.all ? 'Alle Aktien' : COMPANIES.find(x => x[0] === c.co)[1]} ${c.pct > 0 ? '+' : ''}${c.pct} %`; }
     if (c.div) {
@@ -260,6 +308,78 @@ const actions = {
     if (pool.G < r.amount) throw new Err(park ? 'Nicht genug in der Frei-Parken-Kasse' : 'Bankreserve reicht nicht');
     pool.G -= r.amount; g.accounts[r.pid].G += r.amount;
     g.log.push({ t: Date.now(), type: park ? 'freiparken_auszahlung' : 'bank_auszahlung', from: null, to: r.pid, cur: 'G', amt: r.amount, note: r.note + ' · freigegeben', by: me.id });
+  },
+  // ---- Rollenfähigkeiten (einmal pro eigener Runde / pro Spiel) ----
+  investorPeek(g, me) {
+    if (me.role !== 'investor') throw new Err('Nur der Investor', 403); if (g.status !== 'running') throw new Err('Spiel läuft nicht'); useAbility(g, me, 'peek');
+    const c = prepDeck(stocksOf(g)); addSecret(g, me.id, `Nächste Aktien-Ereigniskarte: ${c.t} – ${describe(c)}`);
+  },
+  investorFree(g, me) {
+    if (me.role !== 'investor') throw new Err('Nur der Investor', 403); if (g.status !== 'running') throw new Err('Spiel läuft nicht'); useAbility(g, me, 'free'); (g.freeSell ||= {})[me.id] = true;
+  },
+  investorInfo(g, me, b) {
+    if (me.role !== 'investor') throw new Err('Nur der Investor', 403); if (g.status !== 'running') throw new Err('Spiel läuft nicht');
+    if (!COMPANIES.some(c => c[0] === b.co)) throw new Err('Unbekanntes Unternehmen'); useAbility(g, me, 'info', true);
+    const st = stocksOf(g); prepDeck(st); const rest = st.deck.map(i => CARDS[i]).filter(c => c.all || c.co === b.co);
+    addSecret(g, me.id, `Firmeninfo ${coName(b.co)}: Kurs ${st.prices[b.co]} G. Noch im Kartenstapel (${st.deck.length} Karten): ${rest.length ? rest.map(c => `${c.t} (${describe(c)})`).join('; ') : 'nichts'}`);
+  },
+  journalistHint(g, me) {
+    if (me.role !== 'journalist') throw new Err('Nur der Journalist', 403); if (g.status !== 'running') throw new Err('Spiel läuft nicht'); useAbility(g, me, 'hint');
+    const c = prepDeck(stocksOf(g)); addSecret(g, me.id, `Hinweis: Die nächste Aktien-Ereigniskarte betrifft ${c.all ? 'den Gesamtmarkt' : coName(c.co)} (${c.div ? 'Dividende' : 'Kursänderung'}).`);
+  },
+  journalistPublish(g, me, b) {
+    if (me.role !== 'journalist') throw new Err('Nur der Journalist', 403);
+    const sec = ((g.secrets || {})[me.id] || []).find(x => x.id === b.secretId); if (!sec) throw new Err('Information nicht gefunden');
+    useAbility(g, me, 'publish', true); news(g, `📰 Exklusiv vom Journalisten: ${sec.text}`);
+  },
+  // ---- Bürgermeister: Gesetze & Abstimmung ----
+  lawPropose(g, me, b) {
+    if (me.role !== 'buergermeister') throw new Err('Nur der Bürgermeister', 403); if (g.status !== 'running') throw new Err('Spiel läuft nicht');
+    if (g.vote) throw new Err('Es läuft bereits eine Abstimmung'); const fund = b.lawId === 'fund';
+    if (!fund && !LAWS.some(l => l.id === b.lawId)) throw new Err('Unbekanntes Gesetz'); if (!fund && hasLaw(g, b.lawId)) throw new Err('Dieses Gesetz gilt bereits');
+    if (fund && g.bank.G < FUND_AMOUNT * g.players.length) throw new Err('Bankreserve reicht nicht');
+    useAbility(g, me, fund ? 'fund' : 'law', fund); g.vote = { id: rid(3), lawId: b.lawId, by: me.id, votes: {} };
+  },
+  lawVote(g, me, b) {
+    if (!g.vote) throw new Err('Keine Abstimmung offen'); if (me.id in g.vote.votes) throw new Err('Du hast schon abgestimmt');
+    g.vote.votes[me.id] = !!b.yes; if (Object.keys(g.vote.votes).length >= g.players.length) resolveVote(g);
+  },
+  lawClose(g, me) {
+    if (!g.vote) throw new Err('Keine Abstimmung offen'); if (me.role !== 'buergermeister' && me.id !== g.hostId) throw new Err('Nur Bürgermeister oder Spielleiter', 403); resolveVote(g);
+  },
+  // ---- Auktionen ----
+  auctionCreate(g, me, b) {
+    if (g.status !== 'running') throw new Err('Spiel läuft nicht'); const title = clean(b.title), min = Number(b.min) || 1, bank = !!b.bank;
+    if (!title) throw new Err('Bitte Objekt benennen (z. B. Parkstraße)'); if (!Number.isInteger(min) || min < 1 || min > 1e7) throw new Err('Ungültiges Mindestgebot');
+    if (bank && me.id !== g.hostId) throw new Err('Nur der Spielleiter versteigert unvergebene Grundstücke', 403);
+    if ((g.auctions || []).filter(a => a.status === 'open').length >= 5) throw new Err('Maximal 5 offene Auktionen');
+    (g.auctions ||= []).push({ id: rid(3), title, seller: bank ? null : me.id, min, bids: [], status: 'open', t: Date.now() });
+  },
+  auctionBid(g, me, b) {
+    const a = (g.auctions || []).find(x => x.id === b.auctionId && x.status === 'open'); if (!a) throw new Err('Auktion nicht gefunden');
+    const amt = Number(b.amount), top = a.bids.reduce((m, x) => Math.max(m, x.amt), 0);
+    if (a.seller === me.id) throw new Err('Du darfst nicht auf dein eigenes Objekt bieten'); if (!Number.isInteger(amt) || amt < a.min) throw new Err(`Mindestgebot: ${a.min} G`);
+    if (amt <= top) throw new Err(`Gebot muss über ${top} G liegen`); if (g.accounts[me.id].G < amt) throw new Err('Du hast nicht genug G für dieses (verbindliche) Gebot');
+    a.bids.push({ pid: me.id, amt, t: Date.now() });
+  },
+  auctionClose(g, me, b) {
+    const a = (g.auctions || []).find(x => x.id === b.auctionId && x.status === 'open'); if (!a) throw new Err('Auktion nicht gefunden');
+    if (a.seller !== me.id && me.id !== g.hostId) throw new Err('Nur Verkäufer oder Spielleiter', 403);
+    for (const bid of [...a.bids].sort((x, y) => y.amt - x.amt)) { // kann der Höchstbietende nicht zahlen, verfällt sein Gebot (VORSCHLAG), der Nächste kommt dran
+      if (g.accounts[bid.pid].G < bid.amt) { g.log.push({ t: Date.now(), type: 'gebot_verfallen', from: bid.pid, to: null, cur: 'G', amt: bid.amt, note: a.title }); continue; }
+      g.accounts[bid.pid].G -= bid.amt; if (a.seller) g.accounts[a.seller].G += bid.amt; else g.bank.G += bid.amt;
+      g.log.push({ t: Date.now(), type: 'auktion', from: bid.pid, to: a.seller, cur: 'G', amt: bid.amt, note: a.title }); a.winner = bid.pid; a.final = bid.amt; break;
+    }
+    a.status = 'closed'; news(g, `🔨 Auktion „${a.title}“: ${a.winner ? `${g.players.find(p => p.id === a.winner).name} erhält den Zuschlag für ${a.final} G` : 'kein Verkauf'}`);
+  },
+  // ---- Endabrechnung ----
+  setProperty(g, me, b) { // Wert der Grundstücke/Häuser je Spieler (Bewertungsmethode noch offen → vom Spielleiter eingetragen)
+    if (me.id !== g.hostId) throw new Err('Nur der Spielleiter', 403); const v = Number(b.value);
+    if (!g.players.some(p => p.id === b.playerId) || !Number.isInteger(v) || v < 0 || v > 1e8) throw new Err('Ungültige Eingabe'); (g.property ||= {})[b.playerId] = v;
+  },
+  endGame(g, me) {
+    if (me.id !== g.hostId) throw new Err('Nur der Spielleiter', 403); if (g.status !== 'running') throw new Err('Spiel läuft nicht');
+    g.final = standings(g); g.status = 'ended'; g.endedAt = Date.now();
   },
   bankbook(g, me, b) { // Ein-/Auszahlung durch den Bankdirektor, immer mit Begründung
     if (me.role !== 'bankdirektor') throw new Err('Nur der Bankdirektor', 403);
@@ -319,7 +439,7 @@ const server = http.createServer(async (req, res) => {
           return broadcast(g);
         }
         if (req.method === 'POST' && parts[3] === 'action') {
-          const b = await body(req), me = auth(g, b.token);
+          const b = await body(req), me = auth(g, b.token); if (g.status === 'ended') throw new Err('Das Spiel ist beendet');
           if (!actions[b.type]) throw new Err('Unbekannte Aktion');
           actions[b.type](g, me, b); broadcast(g); return json(res, 200, { ok: true });
         }
