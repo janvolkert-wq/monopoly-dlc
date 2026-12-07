@@ -155,13 +155,30 @@ function game() {
   a.append(los, tr, pk);
   // Bankdirektor
   if (st.bank) {
-    const pl = el('select', {}, st.players.filter(p => p.id !== st.me).map(p => el('option', { value: p.id }, p.name))), dir = el('select', {}, el('option', { value: 'pay' }, 'Auszahlen (Bank → Spieler)'), el('option', { value: 'charge' }, 'Einziehen (Spieler → Bank)')),
+    const pl = el('select', {}, st.players.map(p => el('option', { value: p.id }, p.id === st.me ? `${p.name} (ich – braucht Freigabe)` : p.name))), dir = el('select', {}, el('option', { value: 'pay' }, 'Auszahlen (Bank → Spieler)'), el('option', { value: 'charge' }, 'Einziehen (Spieler → Bank)')),
       c2 = el('select', {}, el('option', {}, 'G'), el('option', {}, 'D')), a2 = el('input', { type: 'number', min: 1, inputmode: 'numeric', placeholder: 'Betrag' }), n2 = el('input', { maxlength: 20, placeholder: 'Begründung (Pflicht)' });
     a.append(el('div', { class: 'card' }, el('h2', {}, 'Bank'), el('div', { class: 'mu' }, `Bankreserve: ${fmt(st.bank.G)} G`), pl, dir, el('div', { class: 'row', style: 'margin-top:8px' }, a2, c2), n2,
       el('button', { class: 'w', onclick: async () => { await act('bankbook', { playerId: pl.value, dir: dir.value, cur: c2.value, amount: a2.value, note: n2.value }); a2.value = n2.value = ''; } }, 'Buchen')));
   }
+  // Frei Parken + Freigaben
+  if (st.payouts.length) {
+    const fc = el('div', { class: 'card', style: 'border-color:#c8102e' }, el('h2', {}, '✋ Auszahlungs-Freigaben'));
+    st.payouts.forEach(x => fc.append(el('div', { class: 'pl' }, el('b', {}, `${nm(x.pid)}: ${fmt(x.amount)} G an sich selbst`), el('div', { class: 'mu' }, `aus ${x.source === 'bank' ? 'der Bankreserve' : 'Frei Parken'} · ${x.note}`),
+      x.canDecide ? el('div', { class: 'row', style: 'margin-top:6px' }, el('button', { onclick: () => act('payoutDecision', { requestId: x.id, approve: true }) }, 'Freigeben'), el('button', { class: 'red', onclick: () => act('payoutDecision', { requestId: x.id, approve: false }) }, 'Ablehnen')) : el('div', { class: 'mu' }, 'Wartet auf Freigabe durch den Polizeichef'))));
+    a.append(fc);
+  }
+  const pa = el('input', { type: 'number', min: 1, inputmode: 'numeric', placeholder: 'Betrag in G' });
+  const pc = el('div', { class: 'card' }, el('h2', {}, '🅿️ Frei Parken'), el('div', { class: 'mu' }, `Kasse: ${fmt(st.parking)} G · Aktiengewinnsteuer und Einzahlungen landen hier`),
+    el('div', { class: 'row', style: 'margin-top:8px' }, pa, el('button', { onclick: async () => { await act('parkingDeposit', { amount: pa.value }); pa.value = ''; } }, 'Einzahlen')));
+  if (st.bank) {
+    const pp = el('select', {}, st.players.map(p => el('option', { value: p.id }, p.id === st.me ? `${p.name} (ich – braucht Freigabe)` : p.name))), pm = el('input', { type: 'number', min: 1, inputmode: 'numeric', placeholder: 'Betrag' }), pn = el('input', { maxlength: 20, placeholder: 'Begründung (Pflicht)' });
+    pc.append(el('div', { class: 'mu', style: 'margin-top:12px' }, 'Bankdirektor: auszahlen'), pp, pm, pn, el('button', { class: 'w', onclick: async () => { await act('parkingPayout', { playerId: pp.value, amount: pm.value, note: pn.value }); pm.value = pn.value = ''; } }, 'Aus Frei Parken auszahlen'),
+      el('button', { class: 'sec w', onclick: async () => { await act('parkingDeposit', { amount: pa.value, from: 'bank' }); pa.value = ''; } }, 'Betrag oben aus der Bankreserve einzahlen'));
+  }
+  a.append(pc);
   // Aktienmarkt
   const sk = el('div', { class: 'card' }, el('h2', {}, 'Aktienmarkt'));
+  sk.append(el('div', { class: 'mu' }, 'Beim Verkauf mit Gewinn gehen 5 % des Gewinns an die Frei-Parken-Kasse.'));
   if (st.stocks.last) sk.append(el('div', { class: 'pl' }, el('b', {}, '📰 ' + st.stocks.last.title), el('div', { class: 'mu' }, st.stocks.last.desc)));
   if (st.me === st.hostId) sk.append(el('button', { class: 'sec w', onclick: () => act('stockDraw') }, '🃏 Aktien-Ereigniskarte ziehen'));
   let pv = 0;
@@ -169,7 +186,7 @@ function game() {
     pv += c.held * c.price; const d = c.price - c.prev, qty = el('input', { type: 'number', min: 1, value: 1, inputmode: 'numeric', style: 'max-width:90px' });
     sk.append(el('div', { class: 'pl' }, el('div', { class: 'row' }, el('div', {}, el('b', {}, c.name), el('div', { class: 'mu' }, c.sector)),
       el('div', { style: 'text-align:right;flex:0 0 auto' }, el('b', {}, c.price + ' G'), el('div', { class: 'mu', style: d ? `color:${d > 0 ? '#1a9e55' : '#c8102e'}` : '' }, d ? (d > 0 ? '▲ +' : '▼ ') + d : '–'))),
-      el('div', { class: 'row', style: 'margin-top:6px' }, el('span', { class: 'mu', style: 'flex:0 0 auto' }, `Du: ${c.held}`), qty,
+      el('div', { class: 'row', style: 'margin-top:6px' }, el('span', { class: 'mu', style: 'flex:0 0 auto' }, `Du: ${c.held}${c.held ? ' (Ø ' + c.avg + ')' : ''}`), qty,
         el('button', { onclick: () => act('stockBuy', { co: c.id, qty: qty.value }) }, 'Kaufen'), el('button', { class: 'sec', disabled: !c.held, onclick: () => act('stockSell', { co: c.id, qty: qty.value }) }, 'Verkaufen'))));
   });
   sk.append(el('div', { class: 'mu', style: 'margin-top:8px' }, `Dein Depotwert: ${fmt(pv)} G`));
@@ -186,7 +203,7 @@ function game() {
     kc.append(row);
   });
   a.append(kc);
-  const LBL = { kredit_auszahlung: 'Kredit', kredit_rückzahlung: 'Kreditrückzahlung', kredit_bonus: 'Kredit-Bonus', verzugsgebühr: 'Verzugsgebühr', startkapital: 'Startkapital', gehalt: 'LOS-Gehalt', überweisung: 'Überweisung', bank_auszahlung: 'Bankauszahlung', bank_einzug: 'Bankeinzug', los_abgelehnt: 'LOS abgelehnt', aktienkauf: 'Aktienkauf', aktienverkauf: 'Aktienverkauf', dividende: 'Dividende', zahlungsaufschub: 'Zahlungsaufschub', umwandlung: 'Umwandlung' };
+  const LBL = { kredit_auszahlung: 'Kredit', kredit_rückzahlung: 'Kreditrückzahlung', kredit_bonus: 'Kredit-Bonus', verzugsgebühr: 'Verzugsgebühr', startkapital: 'Startkapital', gehalt: 'LOS-Gehalt', überweisung: 'Überweisung', bank_auszahlung: 'Bankauszahlung', bank_einzug: 'Bankeinzug', los_abgelehnt: 'LOS abgelehnt', freiparken_einzahlung: 'Frei Parken: Einzahlung', freiparken_auszahlung: 'Frei Parken: Auszahlung', aktiengebühr: 'Gewinnsteuer (Aktien)', freigabe_abgelehnt: 'Freigabe abgelehnt', aktienkauf: 'Aktienkauf', aktienverkauf: 'Aktienverkauf', dividende: 'Dividende', zahlungsaufschub: 'Zahlungsaufschub', umwandlung: 'Umwandlung' };
   const lg = el('div', { class: 'card' }, el('h2', {}, st.bank ? 'Protokoll (alle Buchungen)' : 'Meine Buchungen'));
   st.log.forEach(e => lg.append(el('div', { class: 'pl' }, el('b', {}, `${LBL[e.type] || e.type}: ${e.type === 'los_abgelehnt' ? '' : fmt(e.amt) + ' ' + e.cur}`), el('div', { class: 'mu' }, `${nm(e.from)} → ${nm(e.to)}${e.note ? ' · ' + e.note : ''} · ${new Date(e.t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`))));
   a.append(lg, l, el('button', { class: 'sec w', style: 'margin-top:40px', onclick: () => safeLeave([

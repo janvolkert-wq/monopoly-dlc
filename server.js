@@ -12,12 +12,17 @@ const ROLES = {
 const TIERS = { 500: 550, 1000: 1100, 1500: 1650 }, LATE_FEE = 50, BONUS = 100;
 // Aktienmarkt (Kap. 9): 6 Firmen à 100 G. Ereigniskarten sind ein ENTWURF (Beispiele aus der Übergabe + wenige Ergänzungen)
 const COMPANIES = [['mt', 'MonopolTech', 'Technologie'], ['re', 'Royal Estates', 'Immobilien'], ['ge', 'Global Energy', 'Energie'], ['ff', 'FastFood Group', 'Gastronomie'], ['tx', 'TransportX', 'Transport'], ['gs', 'Gold & Silver', 'Rohstoffe']];
-const CARDS = [
-  { t: 'Technologie-Durchbruch', co: 'mt', pct: 20 }, { t: 'Sicherheitslücke', co: 'mt', pct: -20 }, { t: 'Immobilienboom', co: 're', pct: 20 },
-  { t: 'Energiequelle entdeckt', co: 'ge', pct: 25 }, { t: 'Börsenpanik', all: true, pct: -10 }, { t: 'Marktoptimismus', all: true, pct: 5 },
-  { t: 'Verkehrsstreik', co: 'tx', pct: -15 }, { t: 'Goldrausch', co: 'gs', pct: 20 }, { t: 'Gastro-Skandal', co: 'ff', pct: -15 },
-  { t: 'Dividende MonopolTech', co: 'mt', div: 5 }, { t: 'Dividende Royal Estates', co: 're', div: 5 },
+const CARDS = [ // jede Firma hat Plus- UND Minus-Karten (sonst laufen Kurse unbegrenzt weg)
+  { t: 'Technologie-Durchbruch', co: 'mt', pct: 20 }, { t: 'Sicherheitslücke', co: 'mt', pct: -20 },
+  { t: 'Immobilienboom', co: 're', pct: 20 }, { t: 'Immobilienflaute', co: 're', pct: -15 },
+  { t: 'Energiequelle entdeckt', co: 'ge', pct: 25 }, { t: 'Energiekrise', co: 'ge', pct: -20 },
+  { t: 'Gastro-Hype', co: 'ff', pct: 15 }, { t: 'Gastro-Skandal', co: 'ff', pct: -15 },
+  { t: 'Neue Verkehrsachse', co: 'tx', pct: 15 }, { t: 'Verkehrsstreik', co: 'tx', pct: -15 },
+  { t: 'Goldrausch', co: 'gs', pct: 20 }, { t: 'Rohstoffeinbruch', co: 'gs', pct: -15 },
+  { t: 'Börsenpanik', all: true, pct: -10 }, { t: 'Marktoptimismus', all: true, pct: 5 }, { t: 'Konjunkturaufschwung', all: true, pct: 5 },
+  { t: 'Dividende MonopolTech', co: 'mt', div: 5 }, { t: 'Dividende Royal Estates', co: 're', div: 5 }, { t: 'Dividende Global Energy', co: 'ge', div: 5 },
 ];
+const REVERT = 0.06, PRICE_MAX = 300, SELL_FEE = 0.05; // nach jeder Karte: 6 % Rückweg Richtung 100 G, Obergrenze 300 G, 5 % Gewinnsteuer beim Verkauf
 const START = { G: 2500, D: 300, P: 3000 }, BANK_G = 100000;
 const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -31,6 +36,7 @@ function save() {
 const rid = n => crypto.randomBytes(n).toString('hex');
 const clients = {}; // code -> Set({res, pid})
 
+const heldOf = (g, pid, id) => ((g.hold || {})[pid] || {})[id] || 0;
 function stocksOf(g) {
   if (!g.stocks) { const p = {}; COMPANIES.forEach(c => p[c[0]] = 100); g.stocks = { prices: { ...p }, prev: { ...p }, deck: [], last: null }; g.hold ||= {}; }
   return g.stocks;
@@ -46,7 +52,9 @@ function view(g, pid) {
     pending: g.status === 'running' ? (g.pending || []).filter(r => r.pid === pid || approverId(g, r.pid) === pid).map(r => ({ id: r.id, pid: r.pid, canApprove: approverId(g, r.pid) === pid })) : [],
     los: (g.los || {})[pid] || 0,
     loans: (g.loans || []).filter(l => l.pid === pid || approverId(g, l.pid) === pid).map(l => ({ id: l.id, pid: l.pid, principal: l.principal, repay: l.repay, status: l.status, canDecide: l.status === 'requested' && approverId(g, l.pid) === pid, deferred: !!l.deferred, canDefer: l.status === 'active' && !l.deferred && approverId(g, l.pid) === pid, dueIn: l.status === 'active' ? l.dueLos - ((g.los || {})[l.pid] || 0) : null })),
-    stocks: g.status === 'running' ? (() => { const st = stocksOf(g); return { last: st.last, companies: COMPANIES.map(([id, name, sector]) => ({ id, name, sector, price: st.prices[id], prev: st.prev[id], held: ((g.hold || {})[pid] || {})[id] || 0 })) }; })() : null,
+    stocks: g.status === 'running' ? (() => { const st = stocksOf(g); return { last: st.last, companies: COMPANIES.map(([id, name, sector]) => ({ id, name, sector, price: st.prices[id], prev: st.prev[id], held: heldOf(g, pid, id), avg: heldOf(g, pid, id) ? Math.round((((g.cost || {})[pid] || {})[id] ?? heldOf(g, pid, id) * 100) / heldOf(g, pid, id)) : 0 })) }; })() : null,
+    parking: g.status === 'running' ? (g.freepark || { G: 0 }).G : 0,
+    payouts: (g.payouts || []).filter(r => r.pid === pid || approverId(g, r.pid) === pid).map(r => ({ id: r.id, pid: r.pid, source: r.source, amount: r.amount, note: r.note, canDecide: approverId(g, r.pid) === pid })),
     bank: me?.role === 'bankdirektor' ? g.bank : null,
     log: g.status === 'running' && me ? g.log.filter(l => me.role === 'bankdirektor' || l.from === pid || l.to === pid).slice(-60).reverse() : [],
     roles: Object.fromEntries(Object.entries(ROLES).map(([k, v]) => [k, { name: v[0], salary: v[1] }])),
@@ -67,19 +75,25 @@ function addPlayer(g, name) {
   g.players.push(p); return p;
 }
 
-function approverId(g, reqPid) { // Bankdirektor bestätigt; seine eigene Meldung: Spielleiter (sonst Polizeichef) – VORSCHLAG
+function approverId(g, reqPid) { // Bankdirektor bestätigt; seine eigenen Angelegenheiten bestätigt der Polizeichef
   const bank = g.players.find(p => p.role === 'bankdirektor');
   if (!bank || bank.id !== reqPid) return bank?.id;
-  return g.hostId !== reqPid ? g.hostId : g.players.find(p => p.role === 'polizeichef')?.id;
+  return g.players.find(p => p.role === 'polizeichef')?.id || (g.hostId !== reqPid ? g.hostId : undefined); // Polizeichef; ohne Polizeichef: Spielleiter
 }
+const parkOf = g => (g.freepark ||= { G: 0 });
 function trade(g, me, b, buy) {
   if (g.status !== 'running') throw new Err('Spiel läuft nicht');
   const st = stocksOf(g), co = COMPANIES.find(c => c[0] === b.co), q = Number(b.qty);
   if (!co) throw new Err('Unbekanntes Unternehmen'); if (!Number.isInteger(q) || q < 1 || q > 1000) throw new Err('Ungültige Stückzahl');
-  const h = ((g.hold ||= {})[me.id] ||= {}), cost = st.prices[co[0]] * q, acc = g.accounts[me.id];
-  if (buy) { if (acc.G < cost) throw new Err('Nicht genug G'); acc.G -= cost; g.bank.G += cost; h[co[0]] = (h[co[0]] || 0) + q; }
-  else { if ((h[co[0]] || 0) < q) throw new Err('So viele Aktien besitzt du nicht'); h[co[0]] -= q; acc.G += cost; g.bank.G -= cost; }
-  g.log.push({ t: Date.now(), type: buy ? 'aktienkauf' : 'aktienverkauf', from: buy ? me.id : null, to: buy ? null : me.id, cur: 'G', amt: cost, note: `${q} × ${co[1]} à ${st.prices[co[0]]} G` });
+  const id = co[0], h = ((g.hold ||= {})[me.id] ||= {}), cb = ((g.cost ||= {})[me.id] ||= {}), price = st.prices[id], total = price * q, acc = g.accounts[me.id];
+  if (cb[id] == null) cb[id] = (h[id] || 0) * 100; // Einstandswert (ältere Bestände: 100 G)
+  if (buy) { if (acc.G < total) throw new Err('Nicht genug G'); acc.G -= total; g.bank.G += total; h[id] = (h[id] || 0) + q; cb[id] += total;
+    g.log.push({ t: Date.now(), type: 'aktienkauf', from: me.id, to: null, cur: 'G', amt: total, note: `${q} × ${co[1]} à ${price} G` }); return; }
+  const held = h[id] || 0; if (held < q) throw new Err('So viele Aktien besitzt du nicht');
+  const basis = Math.round(cb[id] * q / held), profit = total - basis, fee = profit > 0 ? Math.round(profit * SELL_FEE) : 0;
+  h[id] -= q; cb[id] = h[id] ? cb[id] - basis : 0; acc.G += total - fee; g.bank.G -= total; parkOf(g).G += fee;
+  g.log.push({ t: Date.now(), type: 'aktienverkauf', from: null, to: me.id, cur: 'G', amt: total - fee, note: `${q} × ${co[1]} à ${price} G (Gewinn ${profit} G)` });
+  if (fee) g.log.push({ t: Date.now(), type: 'aktiengebühr', from: me.id, to: null, cur: 'G', amt: fee, note: '5 % Gewinn → Frei Parken' });
 }
 const actions = {
   kick(g, me, b) {
@@ -200,13 +214,14 @@ const actions = {
   stockDraw(g, me) { // Spielleiter zieht die nächste Aktien-Ereigniskarte (Mischen ohne Zurücklegen)
     if (me.id !== g.hostId) throw new Err('Nur der Spielleiter', 403);
     if (g.status !== 'running') throw new Err('Spiel läuft nicht');
-    const st = stocksOf(g); if (!st.deck.length) st.deck = shuffle(CARDS.map((_, i) => i));
+    const st = stocksOf(g); st.deck = st.deck.filter(i => i < CARDS.length); if (!st.deck.length) st.deck = shuffle(CARDS.map((_, i) => i));
     const c = CARDS[st.deck.pop()], cos = c.all ? COMPANIES.map(x => x[0]) : [c.co]; st.prev = { ...st.prices }; let desc = '';
     if (c.pct) { for (const id of cos) st.prices[id] = Math.max(10, Math.round(st.prices[id] * (1 + c.pct / 100))); desc = `${c.all ? 'Alle Aktien' : COMPANIES.find(x => x[0] === c.co)[1]} ${c.pct > 0 ? '+' : ''}${c.pct} %`; }
     if (c.div) {
       let paid = 0; for (const [pid, h] of Object.entries(g.hold || {})) { const n = h[c.co] || 0; if (n && g.accounts[pid]) { const a = n * c.div; g.accounts[pid].G += a; g.bank.G -= a; paid += a; g.log.push({ t: Date.now(), type: 'dividende', from: null, to: pid, cur: 'G', amt: a, note: `${n} × ${c.div} G` }); } }
       desc = `${COMPANIES.find(x => x[0] === c.co)[1]}: ${c.div} G pro Aktie (insgesamt ${paid} G ausgezahlt)`;
     }
+    for (const id of Object.keys(st.prices)) st.prices[id] = Math.min(PRICE_MAX, Math.max(10, st.prices[id] + Math.round((100 - st.prices[id]) * REVERT)));
     st.last = { title: c.t, desc, t: Date.now() };
   },
   // ---- Kredit-Zahlungsaufschub ----
@@ -217,12 +232,46 @@ const actions = {
     l.deferred = true; l.dueLos += 1;
     g.log.push({ t: Date.now(), type: 'zahlungsaufschub', from: null, to: l.pid, cur: 'G', amt: 0, note: '+1 LOS Frist', by: me.id });
   },
+  // ---- Frei-Parken-Kasse ----
+  parkingDeposit(g, me, b) { // jeder Spieler darf einzahlen; der Bankdirektor zusätzlich aus der Bankreserve
+    if (g.status !== 'running') throw new Err('Spiel läuft nicht');
+    const amt = Number(b.amount); if (!Number.isInteger(amt) || amt <= 0 || amt > 1e7) throw new Err('Ungültiger Betrag');
+    if (b.from === 'bank') {
+      if (me.role !== 'bankdirektor') throw new Err('Nur der Bankdirektor', 403); if (g.bank.G < amt) throw new Err('Bankreserve reicht nicht');
+      g.bank.G -= amt; parkOf(g).G += amt; g.log.push({ t: Date.now(), type: 'freiparken_einzahlung', from: null, to: null, cur: 'G', amt, note: 'Bankreserve → Frei Parken', by: me.id }); return;
+    }
+    if (g.accounts[me.id].G < amt) throw new Err('Nicht genug G');
+    g.accounts[me.id].G -= amt; parkOf(g).G += amt; g.log.push({ t: Date.now(), type: 'freiparken_einzahlung', from: me.id, to: null, cur: 'G', amt, note: clean(b.note) });
+  },
+  parkingPayout(g, me, b) { // nur der Bankdirektor; an sich selbst nur mit Freigabe des Polizeichefs
+    if (me.role !== 'bankdirektor') throw new Err('Nur der Bankdirektor darf aus Frei Parken auszahlen', 403);
+    const p = g.players.find(x => x.id === b.playerId), amt = Number(b.amount), note = clean(b.note);
+    if (!p) throw new Err('Spieler nicht gefunden'); if (!Number.isInteger(amt) || amt <= 0) throw new Err('Ungültiger Betrag'); if (!note) throw new Err('Begründung ist Pflicht');
+    if (parkOf(g).G < amt) throw new Err('Nicht genug in der Frei-Parken-Kasse');
+    if (p.id === me.id) { if (!approverId(g, me.id)) throw new Err('Kein Polizeichef/Spielleiter für die Freigabe vorhanden'); (g.payouts ||= []).push({ id: rid(3), pid: me.id, source: 'parking', amount: amt, note, t: Date.now() }); return; }
+    parkOf(g).G -= amt; g.accounts[p.id].G += amt; g.log.push({ t: Date.now(), type: 'freiparken_auszahlung', from: null, to: p.id, cur: 'G', amt, note, by: me.id });
+  },
+  payoutDecision(g, me, b) {
+    const r = (g.payouts || []).find(x => x.id === b.requestId); if (!r) throw new Err('Freigabe-Anfrage nicht gefunden');
+    if (approverId(g, r.pid) !== me.id) throw new Err('Du darfst das nicht freigeben', 403);
+    g.payouts = g.payouts.filter(x => x !== r);
+    if (!b.approve) { g.log.push({ t: Date.now(), type: 'freigabe_abgelehnt', from: null, to: r.pid, cur: 'G', amt: r.amount, note: r.note, by: me.id }); return; }
+    const park = r.source === 'parking', pool = park ? parkOf(g) : g.bank;
+    if (pool.G < r.amount) throw new Err(park ? 'Nicht genug in der Frei-Parken-Kasse' : 'Bankreserve reicht nicht');
+    pool.G -= r.amount; g.accounts[r.pid].G += r.amount;
+    g.log.push({ t: Date.now(), type: park ? 'freiparken_auszahlung' : 'bank_auszahlung', from: null, to: r.pid, cur: 'G', amt: r.amount, note: r.note + ' · freigegeben', by: me.id });
+  },
   bankbook(g, me, b) { // Ein-/Auszahlung durch den Bankdirektor, immer mit Begründung
     if (me.role !== 'bankdirektor') throw new Err('Nur der Bankdirektor', 403);
     const p = g.players.find(x => x.id === b.playerId), amt = Number(b.amount), note = clean(b.note);
-    if (!p || p.id === me.id) throw new Err('Der Bankdirektor kann nicht auf sein eigenes Konto buchen');
+    if (!p) throw new Err('Spieler nicht gefunden');
     if (!['G', 'D'].includes(b.cur) || !Number.isInteger(amt) || amt <= 0) throw new Err('Ungültige Eingabe');
     if (!note) throw new Err('Begründung ist Pflicht');
+    if (p.id === me.id) { // Auszahlung an sich selbst: nur mit Freigabe des Polizeichefs
+      if (b.dir !== 'pay' || b.cur !== 'G') throw new Err('Für dich selbst ist nur eine Auszahlung in G (mit Freigabe) möglich');
+      if (!approverId(g, me.id)) throw new Err('Kein Polizeichef/Spielleiter für die Freigabe vorhanden');
+      (g.payouts ||= []).push({ id: rid(3), pid: me.id, source: 'bank', amount: amt, note, t: Date.now() }); return;
+    }
     const pay = b.dir === 'pay';
     if (pay && b.cur === 'G' && g.bank.G < amt) throw new Err('Bankreserve reicht nicht');
     if (!pay && g.accounts[p.id][b.cur] < amt) throw new Err('Spieler hat nicht genug');
