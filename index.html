@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MONOPOLY DLC</title>
+<style>
+:root{--bg:#f4f1e8;--card:#fff;--tx:#1d2a22;--mu:#667;--ac:#0b6b3a;--ac2:#c8102e;--bd:#d8d2c0}
+@media(prefers-color-scheme:dark){:root{--bg:#111a15;--card:#1b2820;--tx:#eef2ee;--mu:#9ab;--ac:#3ecf7e;--bd:#2f4136}}
+*{box-sizing:border-box}body{margin:0;font:16px/1.4 system-ui,sans-serif;background:var(--bg);color:var(--tx);padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+main{max-width:560px;margin:auto;padding:16px}
+h1{font-size:1.3rem;margin:.2em 0}h1 b{color:var(--ac2)}h2{font-size:1.05rem;margin:0 0 8px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin:12px 0}
+label{display:block;font-size:.85rem;color:var(--mu);margin:8px 0 3px}
+input,select{width:100%;padding:12px;font-size:16px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx)}
+button{padding:12px 14px;font-size:16px;border:0;border-radius:10px;background:var(--ac);color:#fff;font-weight:600;cursor:pointer;margin-top:10px}
+button.sec{background:transparent;color:var(--tx);border:1px solid var(--bd)}button.red{background:var(--ac2)}button:disabled{opacity:.45}
+button.w{width:100%}.row{display:flex;gap:8px;align-items:center}.row>*{flex:1}.row>button{flex:0 0 auto;margin:0}
+.code{font:700 2.2rem/1 ui-monospace,monospace;letter-spacing:.15em;text-align:center;margin:6px 0}
+#qr{display:flex;justify-content:center;padding:10px;background:#fff;border-radius:10px;width:fit-content;margin:8px auto}
+.mu{color:var(--mu);font-size:.85rem;word-break:break-all}.err{background:#fde8ea;color:#8a0016;padding:10px;border-radius:10px;margin:10px 0}
+.pl{padding:10px 0;border-top:1px solid var(--bd)}.pl:first-child{border:0}.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#aaa;margin-right:6px}.dot.on{background:#2ecc71}
+.tag{font-size:.75rem;background:var(--ac);color:#fff;border-radius:6px;padding:1px 6px;margin-left:6px}
+.bal{display:flex;gap:8px;text-align:center}.bal div{flex:1;background:var(--bg);border-radius:10px;padding:10px}.bal b{display:block;font-size:1.3rem}
+</style>
+</head>
+<body>
+<main>
+<h1>MONOPOLY <b>DLC</b> · Economy &amp; Power</h1>
+<div id="err"></div>
+<div id="app"></div>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+const el = (t, a = {}, ...k) => { const e = document.createElement(t); for (const [x, v] of Object.entries(a)) x.startsWith('on') ? e[x] = v : x === 'class' ? e.className = v : e.setAttribute(x, v); k.flat().forEach(c => e.append(c)); return e; };
+const S = { code: null, token: null, st: null, info: null, es: null };
+const urlCode = (location.pathname.match(/\/join\/([A-Za-z0-9]+)/) || [])[1] || new URLSearchParams(location.search).get('code');
+const fmt = n => n.toLocaleString('de-DE');
+function showErr(m) { const e = $('#err'); e.innerHTML = ''; if (m) { e.append(el('div', { class: 'err' }, m)); setTimeout(() => e.innerHTML = '', 6000); } }
+async function api(path, method = 'GET', data) {
+  const r = await fetch('/api' + path, { method, headers: { 'Content-Type': 'application/json' }, body: data ? JSON.stringify(data) : undefined });
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Fehler'); return j;
+}
+const act = (type, extra = {}) => api(`/games/${S.code}/action`, 'POST', { token: S.token, type, ...extra }).catch(e => showErr(e.message));
+function saveSession(c, t) { S.code = c; S.token = t; localStorage.setItem('mdlc', JSON.stringify({ c, t })); }
+function clearSession() { localStorage.removeItem('mdlc'); S.es?.close(); S.code = S.token = S.st = null; history.replaceState(null, '', '/'); render(); }
+
+function connect() {
+  S.es?.close();
+  const es = S.es = new EventSource(`/api/games/${S.code}/events?token=${S.token}`);
+  es.onmessage = m => { S.st = JSON.parse(m.data); if (/^(INPUT|SELECT)$/.test(document.activeElement.tagName)) S.dirty = true; else render(); }; // Eingaben nicht wegrendern
+  es.addEventListener('kicked', () => { showErr('Du wurdest aus der Lobby entfernt.'); clearSession(); });
+  es.onerror = () => { if (es.readyState === 2) { showErr('Verbindung verloren – Spiel nicht mehr gefunden.'); clearSession(); } };
+}
+
+function home() {
+  const a = $('#app');
+  if (urlCode) {
+    const nm = el('input', { maxlength: 20, placeholder: 'Dein Name', autocomplete: 'nickname' }), box = el('div', { class: 'card' }, el('h2', {}, 'Spiel beitreten'), el('div', { class: 'code' }, urlCode.toUpperCase()));
+    const info = el('div', { class: 'mu' }); api(`/games/${urlCode}/preview`).then(p => info.textContent = `„${p.name}“ · ${p.count}/${p.max} Spieler`).catch(e => info.textContent = e.message);
+    box.append(info, el('label', {}, 'Dein Name'), nm, el('button', { class: 'w', onclick: () => join(urlCode, nm.value) }, 'Beitreten'));
+    a.append(box);
+  }
+  const n = el('input', { maxlength: 20, placeholder: 'z. B. Spielabend Freitag' }), h = el('input', { maxlength: 20, placeholder: 'Dein Name (Spielleiter)' });
+  const mx = el('select', {}, [4, 5, 6, 7, 8, 9, 10].map(i => el('option', { value: i }, i + ' Spieler')));
+  mx.value = 6;
+  a.append(el('div', { class: 'card' }, el('h2', {}, 'Neues Spiel erstellen'), el('label', {}, 'Spielname'), n, el('label', {}, 'Dein Name'), h, el('label', {}, 'Maximale Spielerzahl'), mx,
+    el('button', { class: 'w', onclick: async () => { try { const r = await api('/games', 'POST', { name: n.value, hostName: h.value, max: mx.value }); saveSession(r.code, r.token); history.replaceState(null, '', '/'); connect(); } catch (e) { showErr(e.message); } } }, 'Spiel erstellen')));
+  if (!urlCode) {
+    const c = el('input', { maxlength: 6, placeholder: 'Spielcode', style: 'text-transform:uppercase' }), nm = el('input', { maxlength: 20, placeholder: 'Dein Name' });
+    a.append(el('div', { class: 'card' }, el('h2', {}, 'Mit Code beitreten'), c, el('label', {}, 'Dein Name'), nm, el('button', { class: 'w sec', onclick: () => join(c.value.trim(), nm.value) }, 'Beitreten')));
+  }
+}
+async function join(code, name) { try { const r = await api(`/games/${code}/join`, 'POST', { name }); saveSession(r.code, r.token); history.replaceState(null, '', '/'); connect(); } catch (e) { showErr(e.message); } }
+
+async function joinUrl() {
+  if (!S.info) S.info = await api('/info').catch(() => ({ urls: [] }));
+  const local = /^(localhost|127\.|\[::1\])/.test(location.hostname);
+  const base = local && S.info.urls[0] ? S.info.urls[0] : location.origin;
+  return `${base}/join/${S.st.code}`;
+}
+
+function lobby() {
+  const st = S.st, a = $('#app'), isHost = st.me === st.hostId, miss = st.players.filter(p => !p.role).length;
+  const card = el('div', { class: 'card' }, el('h2', {}, st.name), el('div', { class: 'mu' }, 'Spielcode'), el('div', { class: 'code' }, st.code));
+  const link = el('div', { class: 'mu' }, 'Link wird erstellt …'), qr = el('div', { id: 'qr' });
+  joinUrl().then(u => { link.textContent = u; if (window.QRCode) new QRCode(qr, { text: u, width: 180, height: 180 }); else qr.textContent = 'QR-Code braucht Internet (Bibliothek konnte nicht geladen werden). Link oder Code nutzen.';
+    if (/^http:\/\/(localhost|127)/.test(u)) link.textContent += ' ⚠ Server ist nur lokal erreichbar'; });
+  card.append(qr, link, el('button', { class: 'sec w', onclick: async () => { const u = await joinUrl(); try { await navigator.clipboard.writeText(u); showErr(''); link.textContent = u + ' ✓ kopiert'; } catch { prompt('Link kopieren:', u); } } }, 'Link kopieren'));
+  const list = el('div', { class: 'card' }, el('h2', {}, `Spieler ${st.players.length}/${st.max}`));
+  for (const p of st.players) {
+    const row = el('div', { class: 'pl' }, el('div', {}, el('span', { class: 'dot' + (p.online ? ' on' : '') }), p.name, p.id === st.hostId ? el('span', { class: 'tag' }, 'Spielleiter') : '', p.id === st.me ? el('span', { class: 'tag' }, 'Du') : ''));
+    if (isHost) {
+      const sel = el('select', { onchange: e => act('assign', { playerId: p.id, role: e.target.value || null }).then(() => render()) }, el('option', { value: '' }, '– Rolle wählen –'),
+        Object.entries(st.roles).map(([k, r]) => el('option', { value: k }, `${r.name} (${r.salary} G)`)));
+      sel.value = p.role || '';
+      row.append(el('div', { class: 'row', style: 'margin-top:6px' }, sel, p.id !== st.hostId ? el('button', { class: 'red', onclick: () => confirm(p.name + ' entfernen?') && act('kick', { playerId: p.id }) }, '✕') : ''));
+    } else row.append(el('div', { class: 'mu' }, p.role ? `${st.roles[p.role].name} · Gehalt ${st.roles[p.role].salary} G` : 'Rolle noch offen'));
+    list.append(row);
+  }
+  a.append(card, list);
+  if (isHost) {
+    a.append(el('div', { class: 'card' }, el('h2', {}, 'Spielleiter'),
+      el('button', { class: 'sec w', onclick: () => act('randomize') }, '🎲 Rollen zufällig verteilen'),
+      el('button', { class: 'w', disabled: st.players.length < 4 || miss > 0, onclick: () => act('start') }, 'Spiel starten'),
+      el('div', { class: 'mu', style: 'margin-top:8px' }, st.players.length < 4 ? `Noch ${4 - st.players.length} Spieler bis zum Mindestmaß (4).` : miss ? `${miss} Spieler ohne Rolle.` : 'Alles bereit.')));
+  } else a.append(el('div', { class: 'card mu' }, 'Warte auf den Spielleiter …'), el('button', { class: 'sec w', onclick: async () => { await act('leave'); clearSession(); } }, 'Lobby verlassen'));
+}
+
+function game() {
+  const st = S.st, a = $('#app'), me = st.players.find(p => p.id === st.me), r = st.roles[me.role];
+  a.append(el('div', { class: 'card' }, el('h2', {}, `${st.name} · Runde ${st.round}`), el('div', {}, 'Deine Rolle: ', el('b', {}, r.name)), el('div', { class: 'mu' }, `Gehalt bei eigenem Überqueren von LOS: ${r.salary} G`)));
+  const ac = st.account;
+  if (ac) a.append(el('div', { class: 'card' }, el('h2', {}, 'Dein Konto'), el('div', { class: 'bal' }, el('div', {}, el('b', {}, fmt(ac.G)), 'G'), el('div', {}, el('b', {}, fmt(ac.D)), 'D'), el('div', {}, el('b', {}, fmt(ac.P)), 'P'))));
+  const l = el('div', { class: 'card' }, el('h2', {}, 'Mitspieler'));
+  st.players.forEach(p => l.append(el('div', { class: 'pl' }, el('span', { class: 'dot' + (p.online ? ' on' : '') }), `${p.name} – ${st.roles[p.role].name}`)));
+  const nm = id => id ? (st.players.find(p => p.id === id)?.name || '?') : 'Bank';
+  // LOS-Gehalt
+  const mine = st.pending.find(x => x.pid === st.me), los = el('div', { class: 'card' }, el('h2', {}, 'LOS-Gehalt'),
+    el('button', { class: 'w', disabled: !!mine, onclick: () => act('los') }, mine ? 'Wartet auf Bestätigung …' : `Ich bin über LOS gezogen (+${r.salary} G)`));
+  st.pending.filter(x => x.canApprove).forEach(x => los.append(el('div', { class: 'pl' }, `${nm(x.pid)} meldet LOS`, el('div', { class: 'row', style: 'margin-top:6px' },
+    el('button', { onclick: () => act('losDecision', { requestId: x.id, approve: true }) }, 'Bestätigen'), el('button', { class: 'red', onclick: () => act('losDecision', { requestId: x.id, approve: false }) }, 'Ablehnen')))));
+  // Überweisung
+  const to = el('select', {}, st.players.filter(p => p.id !== st.me).map(p => el('option', { value: p.id }, p.name))), cur = el('select', {}, el('option', {}, 'G'), el('option', {}, 'D')),
+    am = el('input', { type: 'number', min: 1, inputmode: 'numeric', placeholder: 'Betrag' }), note = el('input', { maxlength: 20, placeholder: 'Verwendungszweck (optional)' });
+  const tr = el('div', { class: 'card' }, el('h2', {}, 'Überweisen'), to, el('div', { class: 'row', style: 'margin-top:8px' }, am, cur), note,
+    el('button', { class: 'w', onclick: async () => { await act('transfer', { to: to.value, cur: cur.value, amount: am.value, note: note.value }); am.value = note.value = ''; } }, 'Senden'));
+  const cc = el('select', {}, el('option', {}, 'G'), el('option', {}, 'D')), ca = el('input', { type: 'number', min: 1, inputmode: 'numeric', placeholder: 'Betrag' });
+  const pk = el('div', { class: 'card' }, el('h2', {}, 'In Pokerchips umwandeln'), el('div', { class: 'mu' }, `LOS-Gehälter erhalten: ${st.los}/3 · 1:1, nicht rückgängig zu machen`));
+  if (st.los >= 3) pk.append(el('div', { class: 'row', style: 'margin-top:8px' }, ca, cc), el('button', { class: 'w', onclick: async () => { await act('convert', { cur: cc.value, amount: ca.value }); ca.value = ''; } }, 'Umwandeln'));
+  else pk.append(el('div', { class: 'mu' }, 'Poker-Sperre aktiv.'));
+  a.append(los, tr, pk);
+  // Bankdirektor
+  if (st.bank) {
+    const pl = el('select', {}, st.players.filter(p => p.id !== st.me).map(p => el('option', { value: p.id }, p.name))), dir = el('select', {}, el('option', { value: 'pay' }, 'Auszahlen (Bank → Spieler)'), el('option', { value: 'charge' }, 'Einziehen (Spieler → Bank)')),
+      c2 = el('select', {}, el('option', {}, 'G'), el('option', {}, 'D')), a2 = el('input', { type: 'number', min: 1, inputmode: 'numeric', placeholder: 'Betrag' }), n2 = el('input', { maxlength: 20, placeholder: 'Begründung (Pflicht)' });
+    a.append(el('div', { class: 'card' }, el('h2', {}, 'Bank'), el('div', { class: 'mu' }, `Bankreserve: ${fmt(st.bank.G)} G`), pl, dir, el('div', { class: 'row', style: 'margin-top:8px' }, a2, c2), n2,
+      el('button', { class: 'w', onclick: async () => { await act('bankbook', { playerId: pl.value, dir: dir.value, cur: c2.value, amount: a2.value, note: n2.value }); a2.value = n2.value = ''; } }, 'Buchen')));
+  }
+  // Kredite
+  const ST = { requested: 'beantragt', active: 'aktiv', repaid: 'zurückgezahlt', rejected: 'abgelehnt' }, kc = el('div', { class: 'card' }, el('h2', {}, 'Kredite (10 % Zins)'));
+  kc.append(el('div', { class: 'row' }, [500, 1000, 1500].map(v => el('button', { class: 'sec', onclick: () => confirm(`${v} G beantragen? Rückzahlung: ${Math.round(v * 1.1)} G`) && act('loanRequest', { amount: v }) }, v + ' G'))));
+  st.loans.filter(l => l.status !== 'rejected' && l.status !== 'repaid' || l.pid === st.me).forEach(l => {
+    const own = l.pid === st.me, due = l.dueIn === null ? '' : l.dueIn > 0 ? ` · fällig in ${l.dueIn} LOS` : l.dueIn === 0 ? ' · FÄLLIG' : ' · ÜBERFÄLLIG';
+    const row = el('div', { class: 'pl' }, el('b', {}, `${own ? 'Du' : nm(l.pid)}: ${fmt(l.principal)} G → ${fmt(l.repay)} G`), el('div', { class: 'mu' }, ST[l.status] + due));
+    if (l.canDecide) row.append(el('div', { class: 'row', style: 'margin-top:6px' }, el('button', { onclick: () => act('loanDecision', { loanId: l.id, approve: true }) }, 'Genehmigen'), el('button', { class: 'red', onclick: () => act('loanDecision', { loanId: l.id, approve: false }) }, 'Ablehnen')));
+    if (own && l.status === 'active') row.append(el('button', { class: 'w', onclick: () => act('loanRepay', { loanId: l.id }) }, `Jetzt zurückzahlen (${fmt(l.repay)} G)`));
+    kc.append(row);
+  });
+  a.append(kc);
+  const LBL = { kredit_auszahlung: 'Kredit', kredit_rückzahlung: 'Kreditrückzahlung', kredit_bonus: 'Kredit-Bonus', verzugsgebühr: 'Verzugsgebühr', startkapital: 'Startkapital', gehalt: 'LOS-Gehalt', überweisung: 'Überweisung', bank_auszahlung: 'Bankauszahlung', bank_einzug: 'Bankeinzug', los_abgelehnt: 'LOS abgelehnt', umwandlung: 'Umwandlung' };
+  const lg = el('div', { class: 'card' }, el('h2', {}, st.bank ? 'Protokoll (alle Buchungen)' : 'Meine Buchungen'));
+  st.log.forEach(e => lg.append(el('div', { class: 'pl' }, el('b', {}, `${LBL[e.type] || e.type}: ${e.type === 'los_abgelehnt' ? '' : fmt(e.amt) + ' ' + e.cur}`), el('div', { class: 'mu' }, `${nm(e.from)} → ${nm(e.to)}${e.note ? ' · ' + e.note : ''} · ${new Date(e.t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`))));
+  a.append(lg, l, el('button', { class: 'sec w', onclick: clearSession }, 'Auf diesem Gerät abmelden'));
+}
+
+function render() {
+  $('#app').innerHTML = '';
+  if (!S.code || !S.st) return S.code ? $('#app').append(el('div', { class: 'card' }, 'Verbinde …')) : home();
+  S.st.status === 'lobby' ? lobby() : game();
+}
+document.addEventListener('focusout', () => setTimeout(() => { if (S.dirty && !/^(INPUT|SELECT)$/.test(document.activeElement.tagName)) { S.dirty = false; render(); } }, 100));
+(function init() {
+  try { const s = JSON.parse(localStorage.getItem('mdlc')); if (s && (!urlCode || urlCode.toUpperCase() === s.c)) { S.code = s.c; S.token = s.t; connect(); } } catch { }
+  render();
+})();
+</script>
+</body>
+</html>
