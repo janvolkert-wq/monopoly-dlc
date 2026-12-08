@@ -1,5 +1,5 @@
 {
-  "name": "economy-power",
+  "name": "wirtschaftswunder-dlc",
   "version": "0.2.0",
   "private": true,
   "scripts": { "start": "node server.js" },

@@ -1,4 +1,4 @@
-// ECONOMY & POWER – Server. Keine externen Pakete nötig, nur Node 18+.
+// WIRTSCHAFTSWUNDER DLC – Server. Keine externen Pakete nötig, nur Node 18+.
 const http = require('http'), fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto');
 const PORT = process.env.PORT || 3000;
 const DATA = process.env.DATA_FILE || path.join(__dirname, 'data.json');
@@ -26,11 +26,11 @@ const CARDS = [ // jede Firma hat Plus- UND Minus-Karten (sonst laufen Kurse unb
 ];
 const REVERT = 0.06, PRICE_MAX = 300, SELL_FEE = 0.05; // nach jeder Karte: 6 % Rückweg Richtung 100 G, Obergrenze 300 G, 5 % Gewinnsteuer beim Verkauf
 const LAWS = [ // kind: 'digital' = wirkt dauerhaft automatisch · 'once' = einmalige Wirkung beim Beschluss · 'table' = Tischregel (Anzeige)
-  { id: 'luxus', kind: 'once', name: 'Luxussteuer', desc: 'Spieler mit mindestens drei Immobilien zahlen einmalig 100 G.' },
-  { id: 'grund', kind: 'digital', name: 'Grundsteuer', desc: 'Beim Passieren von LOS zahlt jeder 25 G je eigener Immobilie (Zähler im Spiel-Tab).' },
+  { id: 'luxus', kind: 'table', name: 'Luxussteuer', desc: 'Tischregel: Spieler mit mindestens drei Immobilien zahlen einmalig 100 G an die Bank.' },
+  { id: 'grund', kind: 'table', name: 'Grundsteuer', desc: 'Tischregel: Beim Passieren von LOS zahlt jeder 25 G je eigener Immobilie an die Bank.' },
   { id: 'entlast', kind: 'digital', name: 'Steuerentlastung', desc: 'Beim nächsten LOS erhält jeder Spieler einmalig 50 G zusätzlich.' },
   { id: 'vermoegen', kind: 'once', name: 'Vermögensabgabe', desc: 'Spieler mit mehr als 3.000 G zahlen einmalig 100 G.' },
-  { id: 'wohnbau', kind: 'once', name: 'Wohnungsbauförderung', desc: 'Spieler mit mindestens einem Haus erhalten einmalig 100 G.' },
+  { id: 'wohnbau', kind: 'table', name: 'Wohnungsbauförderung', desc: 'Tischregel: Spieler mit mindestens einem Haus erhalten einmalig 100 G von der Bank.' },
   { id: 'bausub', kind: 'table', name: 'Bausubvention', desc: 'Tischregel: Baukosten sinken um 20 %.' },
   { id: 'aufschlag', kind: 'table', name: 'Immobilienaufschlag', desc: 'Tischregel: Immobilienkäufe von der Bank kosten 10 % mehr.' },
   { id: 'mietbremse', kind: 'table', name: 'Mietpreisbremse', desc: 'Tischregel: Mieten sinken um 20 %.' },
@@ -39,7 +39,7 @@ const LAWS = [ // kind: 'digital' = wirkt dauerhaft automatisch · 'once' = einm
   { id: 'fts', kind: 'digital', name: 'Finanztransaktionssteuer', desc: 'Bei jedem Aktienkauf und -verkauf fallen zusätzlich 5 G Gebühr an die Bank an.' },
   { id: 'invest', kind: 'digital', name: 'Investitionsförderung', desc: 'Der erste Aktienkauf jedes Spielers bringt 50 G von der Bank.' },
   { id: 'aufsicht', kind: 'digital', name: 'Börsenaufsicht', desc: 'Alle Aktiengeschäfte werden öffentlich in den Nachrichten dokumentiert.' },
-  { id: 'handel', kind: 'table', name: 'Handelsförderung', desc: 'Tischregel: Ein erfolgreich abgeschlossener Immobilienhandel bringt 50 G von der Bank (Spielleiter bucht über „Spielleiter-Buchung“).' },
+  { id: 'handel', kind: 'table', name: 'Handelsförderung', desc: 'Tischregel: Ein erfolgreich abgeschlossener Immobilienhandel bringt 50 G von der Bank (am Tisch).' },
   { id: 'makler', kind: 'digital', name: 'Maklerpflicht', desc: 'Kaufverträge müssen über den Makler laufen (5 % Provision).' },
   { id: 'vertrag', kind: 'table', name: 'Vertragspflicht', desc: 'Neue Verträge müssen schriftlich oder digital festgehalten werden (auf der Seite sowieso der Fall).' },
   { id: 'kredit', kind: 'digital', name: 'Kreditlimit', desc: 'Höchstens ein aktiver Kredit pro Spieler.' },
@@ -85,16 +85,12 @@ function activeLaws(g) {
 const hasLaw = (g, id) => activeLaws(g).some(l => l.id === id);
 const sellRate = g => hasLaw(g, 'boerse') ? 0 : SELL_FEE;
 function lawRec(g, id) { const m = g.players.find(p => p.role === 'buergermeister'), now = m ? (g.los || {})[m.id] || 0 : 0; return (g.laws || []).find(l => l.id === id && now < l.until); }
-const props = (g, pid) => ({ streets: 0, houses: 0, hotels: 0, ...((g.props || {})[pid] || {}) });
 function bankMove(g, pid, cur, amt, type, note) { // amt > 0: Bank gibt, amt < 0: Spieler zahlt (G läuft über die Bankreserve; D/P entstehen bzw. verschwinden)
   if (!amt) return; if (cur === 'G') g.bank.G -= amt; g.accounts[pid][cur] += amt;
   g.log.push({ t: Date.now(), type, from: amt < 0 ? pid : null, to: amt > 0 ? pid : null, cur, amt: Math.abs(amt), note });
 }
 function applyOnceLaw(g, id) {
-  for (const p of g.players) { const a = g.accounts[p.id], pr = props(g, p.id);
-    if (id === 'luxus' && pr.streets >= 3) bankMove(g, p.id, 'G', -100, 'gesetz', 'Luxussteuer');
-    if (id === 'vermoegen' && a.G > 3000) bankMove(g, p.id, 'G', -100, 'gesetz', 'Vermögensabgabe');
-    if (id === 'wohnbau' && pr.houses >= 1) bankMove(g, p.id, 'G', 100, 'gesetz', 'Wohnungsbauförderung'); }
+  for (const p of g.players) if (id === 'vermoegen' && g.accounts[p.id].G > 3000) bankMove(g, p.id, 'G', -100, 'gesetz', 'Vermögensabgabe');
 }
 const D_LIMIT = 1000, FTS = 5, INVEST_BONUS = 50;
 function dEx(g, pid) { const e = ((g.dEx ||= {})[pid] ||= { round: 0, used: 0 }), r = rnd(g, pid); if (e.round !== r) { e.round = r; e.used = 0; } return e; }
@@ -131,8 +127,8 @@ const DECKS = {
   gemein: [gv('g1', 'Erbschaft', 'Du erhältst 300 G von der Bank.', 'G', 300), gv('g2', 'Geschäftserfolg', 'Du erhältst 200 G von der Bank.', 'G', 200), gv('g3', 'Steuerrückzahlung', 'Du erhältst 150 G von der Bank.', 'G', 150),
     gv('g4', 'Wertvoller Fund', 'Du erhältst 100 D.', 'D', 100), gv('g5', 'Glückstag', 'Du erhältst 200 G von der Bank.', 'G', 200), gv('g6', 'Erfolgreiche Investition', 'Du erhältst 150 G von der Bank.', 'G', 150), gv('g7', 'Geschenk', 'Du erhältst 100 G von der Bank.', 'G', 100),
     gv('g8', 'Treuebonus', 'Du erhältst 100 G, nachdem du zwei Kredite vollständig zurückgezahlt hast (Spielleiter prüft).', 'G', 100), gv('g9', 'Autoreparatur', 'Du zahlst 150 G.', 'G', -150), gv('g10', 'Unerwartete Rechnung', 'Du zahlst 200 G.', 'G', -200),
-    { id: 'g11', t: 'Gebäudeschaden', d: 'Du zahlst 50 G je Haus und 100 G je Hotel.', fx: [{ k: 'give', cur: 'G', amt: -50, who: 'target', per: 'houses' }, { k: 'give', cur: 'G', amt: -100, who: 'target', per: 'hotels' }] },
-    gv('g12', 'Verlorene Geldbörse', 'Du verlierst 100 G.', 'G', -100), gv('g13', 'Verspätete Zahlung', 'Du zahlst 50 G.', 'G', -50), gv('g14', 'Unerwartete Reise', 'Du zahlst 100 G.', 'G', -100), gv('g15', 'Reparaturkosten', 'Du zahlst 50 G je Immobilie.', 'G', -50, { per: 'streets' }),
+        man('g11', 'Gebäudeschaden', 'Du zahlst 50 G je Haus und 100 G je Hotel (am Tisch).'),
+    gv('g12', 'Verlorene Geldbörse', 'Du verlierst 100 G.', 'G', -100), gv('g13', 'Verspätete Zahlung', 'Du zahlst 50 G.', 'G', -50), gv('g14', 'Unerwartete Reise', 'Du zahlst 100 G.', 'G', -100), man('g15', 'Reparaturkosten', 'Du zahlst 50 G je Immobilie (am Tisch).'),
     man('g16', 'Guter Handel', 'Beim nächsten Immobilienkauf von einem anderen Spieler erhältst du 100 G von der Bank.'), man('g17', 'Geschäftskontakte', 'Du darfst ein freiwilliges Handelsangebot anfragen.'), man('g18', 'Sonderverhandlung', 'Bei deinem nächsten Immobiliengeschäft entfällt die Maklerprovision.'),
     { id: 'g19', t: 'Aktientipp', d: 'Du erhältst öffentliche Informationen zu einer zufällig bestimmten Firma.', fx: [{ k: 'tip' }] }, gv('g20', 'Finanzspritze', 'Du erhältst 100 G von der Bank (keine Rückzahlung).', 'G', 100), gv('g21', 'Spielglück', 'Du erhältst 200 P.', 'P', 200),
     man('g22', 'Exklusiver Zugang', 'Du darfst ein zusätzliches Schwarzmarkt-Angebot ansehen.'), man('g23', 'Gute Beziehungen', 'Du darfst einen anderen Spieler um einen freiwilligen Kredit bitten.'), man('g24', 'Immobilienberatung', 'Der Immobilienmakler bewertet kostenlos eine deiner Immobilien.'),
@@ -140,44 +136,58 @@ const DECKS = {
     man('g28', 'Gutschein', 'Wenn du in dieser Runde eine Immobilie kaufst, erhältst du 100 G von der Bank.'), man('g29', 'Glückliche Chance', 'Ziehe eine weitere Gemeinschaftskarte.'),
     { id: 'g30', t: 'Freie Wahl', d: 'Wähle 150 G oder 150 D von der Bank.', fx: [{ k: 'choice', a: { cur: 'G', amt: 150 }, b: { cur: 'D', amt: 150 } }] }],
   ereignis: [ev('e1', 'Wirtschaftsboom', 'Jeder aktive Spieler erhält 100 G.', gA(100)), ev('e2', 'Wirtschaftskrise', 'Jeder Spieler zahlt 100 G an die Bank. Nicht zahlbare Beträge werden als Verbindlichkeit (Minus) erfasst.', gA(-100)),
-    ev('e3', 'Immobilienboom', 'Spieler erhalten 50 G je eigener Immobilie.', gA(50, { per: 'streets' })), man('e4', 'Steigende Baukosten', 'Baukosten steigen vorübergehend um 25 %.'), ev('e5', 'Börsencrash', 'Alle Aktienkurse fallen um 15 %.', { k: 'stock', pct: -15, n: 'all' }),
+    man('e3', 'Immobilienboom', 'Spieler erhalten 50 G je eigener Immobilie (am Tisch).'), man('e4', 'Steigende Baukosten', 'Baukosten steigen vorübergehend um 25 %.'), ev('e5', 'Börsencrash', 'Alle Aktienkurse fallen um 15 %.', { k: 'stock', pct: -15, n: 'all' }),
     ev('e6', 'Börsenrallye', 'Alle Aktienkurse steigen um 15 %.', { k: 'stock', pct: 15, n: 'all' }), ev('e7', 'Steuerreform', 'Der Bürgermeister darf ein vorhandenes Steuer-Gesetz zur Abstimmung vorschlagen.', { k: 'reset', role: 'buergermeister', ability: 'law' }),
     man('e8', 'Regierungskrise', 'Über die Aufhebung eines aktiven Gesetzes wird abgestimmt (am Tisch).'), ev('e9', 'Liquiditätsspritze', 'Die Bankreserve steigt um 2.000 G.', { k: 'bank', amt: 2000 }), man('e10', 'Steigende Kreditnachfrage', 'Bis zur nächsten Runde können Kreditanträge gestellt werden.'),
     man('e11', 'Großer Pokerabend', 'Ein offizielles freiwilliges Poker-Event wird aktiviert (Casino-Besitzer, real am Tisch).'), ev('e12', 'Schwarzmarkt öffnet', 'Der Schwarzmarkt wird geöffnet beziehungsweise freigeschaltet.', { k: 'market', v: 'open' }),
     ev('e13', 'Energiekrise', 'Jeder Spieler zahlt 100 G an die Bank.', gA(-100)), man('e14', 'Internationale Handelskrise', 'Spielerverkäufe von Immobilien unterliegen einer zusätzlichen Gebühr von 5 %.'), ev('e15', 'Unternehmensfusion', 'Zwei zufällig bestimmte Unternehmen steigen um 10 %.', { k: 'stock', pct: 10, n: 2 }),
-    ev('e16', 'Neue Konkurrenz', 'Eine zufällig bestimmte Aktie fällt um 10 %.', { k: 'stock', pct: -10, n: 1 }), ev('e17', 'Staatliche Förderung', 'Jeder Immobilienbesitzer erhält 100 G.', gA(100, { if: 'street1' })), man('e18', 'Bankenaufsicht', 'Der Bankdirektor legt dem Spielleiter eine Übersicht der Kredite vor.'),
+    ev('e16', 'Neue Konkurrenz', 'Eine zufällig bestimmte Aktie fällt um 10 %.', { k: 'stock', pct: -10, n: 1 }), man('e17', 'Staatliche Förderung', 'Jeder Immobilienbesitzer erhält 100 G (am Tisch).'), man('e18', 'Bankenaufsicht', 'Der Bankdirektor legt dem Spielleiter eine Übersicht der Kredite vor.'),
     man('e19', 'Großer Immobilienverkauf', 'Eine öffentliche Immobilienauktion wird durchgeführt (am Tisch).'), ev('e20', 'Polizeikontrolle', 'Der Polizeichef darf eine begründete Untersuchung beginnen.', { k: 'reset', role: 'polizeichef', ability: 'investigate' }),
     man('e21', 'Pressekonferenz', 'Der Journalist veröffentlicht eine vorbereitete öffentliche Informationskarte.'), ev('e22', 'Politische Unruhe', 'Der Bürgermeister bringt eine vorhandene Gesetzeskarte zur Abstimmung ein.', { k: 'reset', role: 'buergermeister', ability: 'law' }),
     man('e23', 'Casino-Woche', 'Eine offizielle Poker-Runde wird aktiviert (real am Tisch).'), man('e24', 'Schwarzmarkt-Sonderangebot', 'In dieser Runde werden drei zusätzliche Schwarzmarkt-Angebote bereitgestellt.'), man('e25', 'Steuerprüfung', 'Offene Verbindlichkeiten werden geprüft und fällige Beträge eingefordert.'),
     man('e26', 'Kreditboom', 'In dieser Runde können zusätzliche Kreditanträge gestellt werden; normale Kreditlimits gelten weiter.'), man('e27', 'Streik der Bauarbeiter', 'Bauen ist vorübergehend ausgesetzt.'), ev('e28', 'Großer Aktiengewinn', 'Eine zufällig bestimmte Aktie steigt um 25 %.', { k: 'stock', pct: 25, n: 1 }),
     ev('e29', 'Wirtschaftliche Unsicherheit', 'Eine zufällig bestimmte Aktie fällt um 20 %.', { k: 'stock', pct: -20, n: 1 }), man('e30', 'Wirtschaftsgipfel', 'Es dürfen Vorschläge ausschließlich aus bestehenden Gesetzes- oder Projektkarten eingebracht werden.')],
-  casino: [man('c1', 'Pokerabend', 'Der Casino-Besitzer organisiert ein offizielles freiwilliges Poker-Event (real am Tisch).'), man('c2', 'Jackpot', 'Ein zusätzlicher P-Preispool wird bereitgestellt (Spielleiter bucht über Spielleiter-Buchung).'), man('c3', 'High-Roller-Abend', 'Offizieller Pokerabend mit freiwillig höheren Einsätzen.'),
+  casino: [man('c1', 'Pokerabend', 'Der Casino-Besitzer organisiert ein offizielles freiwilliges Poker-Event (real am Tisch).'), man('c2', 'Jackpot', 'Ein zusätzlicher P-Preispool wird bereitgestellt (real am Tisch).'), man('c3', 'High-Roller-Abend', 'Offizieller Pokerabend mit freiwillig höheren Einsätzen.'),
     man('c4', 'Anfängerabend', 'Offizieller Pokerabend mit freiwillig niedrigen Einsätzen.'), ev('c5', 'Casino-Bonus', 'Spieler erhalten 100 P zusätzlich.', { k: 'give', cur: 'P', amt: 100, who: 'all' }), man('c6', 'Pokerfestival', 'Ein besonderes Poker-Event wird veranstaltet.'),
     man('c7', 'Exklusiver Tisch', 'Ein besonderer Pokertisch wird angeboten.'), gv('c8', 'Glücksziehung', 'Ein Spieler erhält 100 P durch eine Ziehung.', 'P', 100), man('c9', 'Turnierabend', 'Ein Pokerturnier wird veranstaltet.'), man('c10', 'Casino-Sonderveranstaltung', 'Eine besondere Casino-Veranstaltung wird aktiviert.')],
   schwarz: [sw('s1', 'Marktanalyse', 'Eine Marktanalyse wird für 50 D angeboten.', 50), sw('s2', 'Exklusive Grundstücksinformation', 'Exklusive Information zu einem Grundstück für 75 D.', 75), sw('s3', 'Verstecktes Handelsangebot', 'Ein geheimes Handelsangebot wird für 100 D zugänglich.', 100),
     sw('s4', 'Wirtschaftlicher Insiderbericht', 'Ein vertraulicher Wirtschaftsbericht wird für 150 D angeboten.', 150), sw('s5', 'Sondervermittlung', 'Sondervermittlung eines Geschäfts für 100 D.', 100), sw('s6', 'Geheimer Kreditkontakt', 'Kontakt zu einer geheimen Kreditmöglichkeit für 100 D.', 100),
     sw('s7', 'Exklusiver Aktientipp', 'Ein geheimer Aktientipp wird für 125 D angeboten.', 125), sw('s8', 'Verdeckte Auktion', 'Zugang zu einer verdeckten Auktion für 150 D.', 150), sw('s9', 'Geschäftskontakte', 'Zugang zu besonderen Geschäftskontakten für 75 D.', 75), sw('s10', 'Seltene Gelegenheit', 'Eine besondere Gelegenheit wird für 200 D angeboten.', 200),
-    man('s11', 'Geheime Recherche', 'Auftrag/Recherche mit einer Belohnung von 150 D (Spielleiter bucht bei Erledigung über Spielleiter-Buchung).'), man('s12', 'Verdeckter Auftrag', 'Verdeckter Auftrag mit einer Belohnung von 200 D (Spielleiter bucht bei Erledigung).'),
+    man('s11', 'Geheime Recherche', 'Auftrag/Recherche mit einer Belohnung von 150 D (wird am Tisch vergeben).'), man('s12', 'Verdeckter Auftrag', 'Verdeckter Auftrag mit einer Belohnung von 200 D (wird am Tisch vergeben).'),
     man('s13', 'Marktbeobachtung', 'Noch kein genauer Karteneffekt festgelegt.'), man('s14', 'Verlorene Dokumente', 'Noch kein genauer Karteneffekt festgelegt.'), man('s15', 'Exklusiver Kontakt', 'Noch kein genauer Karteneffekt festgelegt.'), man('s16', 'Geheimer Immobilienauftrag', 'Noch kein genauer Karteneffekt festgelegt.'),
     man('s17', 'Spezialinformation', 'Noch kein genauer Karteneffekt festgelegt.'), man('s18', 'Doppelauftrag', 'Noch kein genauer Karteneffekt festgelegt.'), ev('s19', 'Polizeirazzia', 'Der Schwarzmarkt wird für eine Runde geschlossen. Bestehende Deals bleiben gültig.', { k: 'market', v: 'close' }),
     { id: 's20', t: 'Anonymer Informant', d: 'Für 50 D erhält der Spieler eine zufällige geheime Information.', fx: [{ k: 'give', cur: 'D', amt: -50, who: 'target' }, { k: 'tip' }] }, man('s21', 'Exklusiver Zugang', 'Noch kein genauer Karteneffekt festgelegt.'),
     ev('s22', 'Schwarzmarkt-Boom', 'Angebote sind für eine Runde 25 % günstiger.', { k: 'market', v: 'boom' }), ev('s23', 'Verdächtige Transaktion', 'Die Polizei darf eine begründete Untersuchung einleiten.', { k: 'reset', role: 'polizeichef', ability: 'investigate' }),
     man('s24', 'Geheime Auktion', 'Die Teilnahme an einer geheimen Auktion kostet 100 D (am Tisch).'), sw('s25', 'Insider-Netzwerk', 'Für 150 D erhält der Spieler zusätzliche geheime Informationen.', 150)],
 };
-const needsTarget = (k, c) => k === 'gemein' || c.fx.some(f => (f.k === 'give' && f.who === 'target') || f.k === 'tip' || f.k === 'choice');
+const TARGET_DECKS = ['gemein', 'casino', 'schwarz']; // Stapel, bei denen vor dem Ziehen ein Spieler gewählt wird
+const FIXED_DECKS = !!process.env.DECK_FIXED; // nur für Tests: feste Reihenfolge statt Zufall
+function drawCard(g, key) { // Mischen ohne Zurücklegen, bei leerem Stapel wird neu gemischt
+  let d = ((g.decks ||= {})[key] ||= []); if (!d.length) { const ids = DECKS[key].map(c => c.id); d = g.decks[key] = FIXED_DECKS ? ids : shuffle(ids); }
+  const id = d.shift(); return DECKS[key].find(c => c.id === id);
+}
+function drawerFor(g, targetId) { // Für den Spielleiter selbst zieht der Bankdirektor (sonst der Polizeichef) – so kann er sich keine Karten aussuchen oder wiederholen
+  if (targetId !== g.hostId) return g.hostId; const pick = r => g.players.find(p => p.role === r && p.id !== g.hostId)?.id; return pick('bankdirektor') || pick('polizeichef') || g.hostId;
+}
+function moodText(g) { const st = stocksOf(g); prepDeck(st); const rest = st.deck.map(i => CARDS[i]); return `Marktstimmung: noch ${rest.length} Karten im Aktienstapel – ${rest.filter(c => c.pct > 0 || c.div).length} positive, ${rest.filter(c => c.pct < 0).length} negative.`; }
+function nextCardText(g) { const c = prepDeck(stocksOf(g)); return `Die nächste Aktien-Ereigniskarte ist „${c.t}“: ${describe(c)}.`; }
+function offerSecret(g, id) { // Inhalt der Schwarzmarkt-Angebote: Informationen werden echt erzeugt, Dienste sind Gutscheine, die am Tisch eingelöst werden
+  if (id === 's1') return moodText(g); if (id === 's4') return `${moodText(g)} ${nextCardText(g)}`; if (id === 's7') return nextCardText(g); if (id === 's25') return `${nextCardText(g)} ${moodText(g)}`;
+  const c = DECKS.schwarz.find(x => x.id === id); return c ? `Gutschein „${c.t}“: ${c.d} Der Spielleiter löst ihn am Tisch ein.` : 'Keine Information.';
+}
 function applyCard(g, card, deckKey, ctx) {
   const { target } = ctx, active = g.players.filter(p => !(g.bankrupt || []).some(x => x.pid === p.id && x.status === 'bestätigt')), st = stocksOf(g), notes = [];
-  const give = (f, p) => { const pr = props(g, p.id); if (f.if === 'street1' && pr.streets < 1) return; const n = f.per ? pr[f.per] : 1; bankMove(g, p.id, f.cur, f.amt * n, 'karte', card.t); };
+  const give = (f, p) => bankMove(g, p.id, f.cur, f.amt, 'karte', card.t);
   for (const f of card.fx) {
     if (f.k === 'give') (f.who === 'all' ? active : [target]).forEach(p => give(f, p));
-    else if (f.k === 'choice') { const c = f[ctx.choice]; if (!c) throw new Err('Bitte A oder B wählen'); bankMove(g, target.id, c.cur, c.amt, 'karte', card.t); }
+    else if (f.k === 'choice') { (g.choices ||= []).push({ id: rid(3), pid: target.id, title: card.t, a: f.a, b: f.b }); notes.push(`${target.name} muss wählen`); }
     else if (f.k === 'stock') { st.prev = { ...st.prices }; const ids = f.n === 'all' ? COMPANIES.map(c => c[0]) : shuffle(COMPANIES.map(c => c[0])).slice(0, f.n);
       for (const id of ids) st.prices[id] = clampPrice(id, st.prices[id] * (1 + f.pct / 100)); notes.push(`${ids.map(coName).join(', ')} ${f.pct > 0 ? '+' : ''}${f.pct} %`); st.hist.push({ p: { ...st.prices }, e: `${card.t}: ${ids.map(coName).join(', ')} ${f.pct > 0 ? '+' : ''}${f.pct} %` }); st.hist = st.hist.slice(-300); }
     else if (f.k === 'bank') g.bank.G += f.amt;
     else if (f.k === 'market') { const m = (g.market ||= { closed: false, offers: [] }); if (f.v === 'close') m.closed = true; if (f.v === 'open') { m.closed = false; } if (f.v === 'boom') m.boom = true; }
     else if (f.k === 'reset') { const p = g.players.find(x => x.role === f.role); if (p && g.used?.[p.id]) delete g.used[p.id][f.ability]; }
     else if (f.k === 'tip') { const id = shuffle(COMPANIES.map(c => c[0]))[0]; prepDeck(st); const rest = st.deck.map(i => CARDS[i]).filter(c => c.all || c.co === id); addSecret(g, target.id, `Tipp ${coName(id)}: Kurs ${st.prices[id]} G. Im Kartenstapel noch ${rest.filter(c => c.pct > 0 || c.div).length} positive und ${rest.filter(c => c.pct < 0).length} negative Karten für diese Firma.`); }
-    else if (f.k === 'offer') { if (!ctx.text) throw new Err('Bitte den geheimen Inhalt des Angebots eingeben'); ((g.market ||= { closed: false, offers: [] }).offers).push({ id: rid(3), seller: null, title: card.t, price: f.price, secret: ctx.text, status: 'offen', t: Date.now() }); notes.push(`Angebot im Schwarzmarkt (${f.price} D)`); }
+    else if (f.k === 'offer') { ((g.market ||= { closed: false, offers: [] }).offers).push({ id: rid(3), seller: null, title: card.t, price: f.price, card: card.id, secret: null, status: 'offen', t: Date.now() }); notes.push(`Angebot im Schwarzmarkt (${f.price} D)`); }
   }
   news(g, `🎴 ${DECK_NAMES[deckKey]}: ${card.t}${target ? ' · ' + target.name : ''} – ${card.d}${card.fx.length ? '' : ' (am Tisch umsetzen)'}${notes.length ? ' [' + notes.join('; ') + ']' : ''}`);
 }
@@ -202,8 +212,8 @@ function view(g, pid) {
     rnd: rnd(g, pid), used: usedMap(g, pid), freeArmed: !!(g.freeSell || {})[pid], secrets: (g.secrets || {})[pid] || [], news: (g.news || []).slice(-15).reverse(),
     laws: g.status === 'running' ? { library: LAWS, active: activeLaws(g), vote: g.vote ? { id: g.vote.id, lawId: g.vote.lawId, name: g.vote.lawId === 'fund' ? 'Förderprogramm' : LAWS.find(x => x.id === g.vote.lawId).name, desc: g.vote.lawId === 'fund' ? `Jeder Spieler erhält ${FUND_AMOUNT} G von der Bank.` : LAWS.find(x => x.id === g.vote.lawId).desc, voted: Object.keys(g.vote.votes).length, total: g.players.length, mine: g.vote.votes[pid] } : null } : null,
     ex: { los: (g.los || {})[pid] || 0, dLeft: D_LIMIT - dEx(g, pid).used, dLimit: D_LIMIT }, rate: hasLaw(g, 'nied') ? 0.05 : 0.10,
-    props: Object.fromEntries(g.players.map(p => [p.id, props(g, p.id)])),
-    cards: pid === g.hostId ? Object.fromEntries(Object.entries(DECKS).map(([k, v]) => [k, { name: DECK_NAMES[k], cards: v.map(c => ({ id: c.id, t: c.t, d: c.d, target: needsTarget(k, c), choice: c.fx.some(f => f.k === 'choice'), text: c.fx.some(f => f.k === 'offer'), manual: !c.fx.length })) }])) : null,
+    decks: Object.entries(DECKS).map(([k, v]) => ({ key: k, name: DECK_NAMES[k], left: (g.decks || {})[k]?.length ?? v.length, total: v.length, target: TARGET_DECKS.includes(k) })), lastDraw: g.lastDraw || null, choices: (g.choices || []).filter(c => c.pid === pid),
+    drawTargets: g.players.filter(p => drawerFor(g, p.id) === pid).map(p => p.id), canDrawEvents: pid === g.hostId,
     meta: { contractTypes: CONTRACT_TYPES, cats: CASE_CATS, verdicts: VERDICTS },
     contracts: (g.contracts || []).filter(c => c.parties.includes(pid)).slice(-20).reverse().map(c => ({ id: c.id, type: c.type, title: c.title, text: c.text, parties: c.parties.map(p => ({ pid: p, ok: !!c.accepted[p] })), amount: c.amount, payer: c.payer, payee: c.payee, broker: c.broker, status: c.status, ended: Object.keys(c.ended).length, myEnd: !!c.ended[pid], myOk: !!c.accepted[pid] })),
     cases: (g.cases || []).filter(c => involved(g, c, pid)).slice(-15).reverse().map(c => ({ id: c.id, no: c.no, plaintiff: c.plaintiff, defendant: c.defendant, category: c.category, desc: c.desc, amount: c.amount, status: c.status, fine: CASE_CATS[c.category], lawyers: c.lawyers, evidence: c.evidence, verdict: c.verdict, isJuror: c.jurors.includes(pid), myVote: c.votes[pid], jurors: pid === g.hostId ? c.jurors : undefined, note: c.note })),
@@ -318,7 +328,6 @@ const actions = {
     if (!b.approve) { g.log.push({ t: Date.now(), type: 'los_abgelehnt', from: null, to: r.pid, cur: 'G', amt: 0, by: me.id }); return; }
     const sal = ROLES[g.players.find(p => p.id === r.pid).role][1];
     g.bank.G -= sal; g.accounts[r.pid].G += sal; (g.los ||= {})[r.pid] = (g.los[r.pid] || 0) + 1;
-    if (lawRec(g, 'grund')) bankMove(g, r.pid, 'G', -25 * props(g, r.pid).streets, 'gesetz', 'Grundsteuer');
     const ent = lawRec(g, 'entlast'); if (ent && !ent.paid[r.pid]) { ent.paid[r.pid] = true; bankMove(g, r.pid, 'G', 50, 'gesetz', 'Steuerentlastung'); }
     for (const l of g.loans || []) if (l.pid === r.pid && l.status === 'active' && g.los[r.pid] > l.dueLos && !l.fee) { // Verzug: 50 G (VORSCHLAG), einmal pro Kredit
       l.fee = true; g.accounts[r.pid].G -= LATE_FEE; g.bank.G += LATE_FEE; g.log.push({ t: Date.now(), type: 'verzugsgebühr', from: r.pid, to: null, cur: 'G', amt: LATE_FEE, note: 'Kredit überfällig' });
@@ -554,11 +563,11 @@ const actions = {
   bmBuy(g, me, b) {
     const m = (g.market ||= { closed: false, offers: [] }), o = m.offers.find(x => x.id === b.offerId && x.status === 'offen'); if (!o) throw new Err('Angebot nicht gefunden'); if (m.closed) throw new Err('Der Schwarzmarkt ist geschlossen');
     if (o.seller === me.id) throw new Err('Das ist dein eigenes Angebot');
-    const price = m.boom ? Math.round(o.price * 0.75) : o.price; if (g.accounts[me.id].D < price) throw new Err('Nicht genug D'); g.accounts[me.id].D -= price; if (o.seller) g.accounts[o.seller].D += price; o.status = 'verkauft'; o.buyer = me.id; addSecret(g, me.id, `Schwarzmarkt „${o.title}“ (von ${o.seller ? pname(g, o.seller) : 'Schwarzmarkt'}): ${o.secret}`);
+    const price = m.boom ? Math.round(o.price * 0.75) : o.price; if (g.accounts[me.id].D < price) throw new Err('Nicht genug D'); g.accounts[me.id].D -= price; if (o.seller) g.accounts[o.seller].D += price; o.status = 'verkauft'; o.buyer = me.id; addSecret(g, me.id, `Schwarzmarkt „${o.title}“ (von ${o.seller ? pname(g, o.seller) : 'Schwarzmarkt'}): ${o.secret || offerSecret(g, o.card)}`);
     g.log.push({ t: Date.now(), type: 'schwarzmarkt', from: me.id, to: o.seller, cur: 'D', amt: price, note: '', privNote: o.title });
   },
   bmWithdraw(g, me, b) { const o = ((g.market || {}).offers || []).find(x => x.id === b.offerId && x.status === 'offen' && x.seller === me.id); if (!o) throw new Err('Angebot nicht gefunden'); o.status = 'zurückgezogen'; },
-  bmClose(g, me, b) { if (me.id !== g.hostId) throw new Err('Nur der Spielleiter', 403); const m = (g.market ||= { closed: false, offers: [] }); m.closed = !!b.closed; if (!m.closed) m.boom = false; news(g, m.closed ? '🚨 Razzia: Der Schwarzmarkt ist vorübergehend geschlossen.' : '🕶️ Der Schwarzmarkt ist wieder geöffnet.'); },
+  bmClose(g, me, b) { if (me.id !== g.hostId) throw new Err('Nur der Spielleiter', 403); const m = (g.market ||= { closed: false, offers: [] }); if (b.boom === false) { m.boom = false; news(g, '🕶️ Der Schwarzmarkt-Boom ist vorbei – wieder Normalpreise.'); return; } m.closed = !!b.closed; news(g, m.closed ? '🚨 Razzia: Der Schwarzmarkt ist vorübergehend geschlossen.' : '🕶️ Der Schwarzmarkt ist wieder geöffnet.'); },
   // ---- Insolvenz (nur dokumentieren – die Seite erklärt niemanden automatisch für insolvent und beendet nichts) ----
   bankruptDeclare(g, me) {
     if (g.status !== 'running') throw new Err('Spiel läuft nicht'); if ((g.bankrupt || []).some(x => x.pid === me.id && x.status !== 'abgelehnt')) throw new Err('Für dich gibt es schon einen Insolvenz-Eintrag');
@@ -573,20 +582,16 @@ const actions = {
   },
   // ---- Endabrechnung ----
   // ---- Karten & Spielleiter-Werkzeuge ----
-  cardPlay(g, me, b) {
-    if (me.id !== g.hostId) throw new Err('Nur der Spielleiter', 403); if (g.status !== 'running') throw new Err('Spiel läuft nicht');
-    const card = (DECKS[b.deck] || []).find(c => c.id === b.cardId); if (!card) throw new Err('Karte nicht gefunden');
-    const target = needsTarget(b.deck, card) ? g.players.find(p => p.id === b.targetId) : null; if (needsTarget(b.deck, card) && !target) throw new Err('Bitte den betroffenen Spieler wählen');
-    applyCard(g, card, b.deck, { target, choice: b.choice, text: txt(b.text, 200) });
+  cardDraw(g, me, b) { // Karte wird ZUFÄLLIG gezogen und sofort angewendet – nichts wird ausgewählt
+    if (g.status !== 'running') throw new Err('Spiel läuft nicht'); const key = b.deck; if (!DECKS[key]) throw new Err('Unbekannter Stapel');
+    const needs = TARGET_DECKS.includes(key), target = needs ? g.players.find(p => p.id === b.targetId) : null; if (needs && !target) throw new Err('Bitte wähle den Spieler, für den gezogen wird');
+    const drawer = needs ? drawerFor(g, target.id) : g.hostId;
+    if (me.id !== drawer) throw new Err(needs && target.id === g.hostId ? 'Karten für den Spielleiter zieht der Bankdirektor (ersatzweise der Polizeichef)' : 'Nur der Spielleiter zieht Karten', 403);
+    const card = drawCard(g, key); applyCard(g, card, key, { target }); g.lastDraw = { deck: DECK_NAMES[key], title: card.t, desc: card.d, target: needs ? target.name : null, manual: !card.fx.length, t: Date.now() };
   },
-  hostBook(g, me, b) { // dokumentierte Einzelbuchung durch die Spielleitung (für manuelle Karten); Begründung ist Pflicht
-    if (me.id !== g.hostId) throw new Err('Nur der Spielleiter', 403); const p = g.players.find(x => x.id === b.playerId), amt = Number(b.amount), note = clean(b.note);
-    if (!p || !['G', 'D', 'P'].includes(b.cur) || !Number.isInteger(amt) || amt === 0 || Math.abs(amt) > 1e6) throw new Err('Ungültige Eingabe'); if (!note) throw new Err('Begründung ist Pflicht');
-    bankMove(g, p.id, b.cur, amt, 'spielleiter_buchung', note);
-  },
-  setProps(g, me, b) { // Immobilien-Zähler (vom Spielleiter gepflegt): Straßen, Häuser, Hotels
-    if (me.id !== g.hostId) throw new Err('Nur der Spielleiter', 403); const v = ['streets', 'houses', 'hotels'].map(k => Number(b[k]));
-    if (!g.players.some(p => p.id === b.playerId) || v.some(x => !Number.isInteger(x) || x < 0 || x > 99)) throw new Err('Ungültige Eingabe'); (g.props ||= {})[b.playerId] = { streets: v[0], houses: v[1], hotels: v[2] };
+  cardChoose(g, me, b) { // „Freie Wahl“: der betroffene Spieler entscheidet selbst
+    const c = (g.choices || []).find(x => x.id === b.choiceId && x.pid === me.id); if (!c) throw new Err('Keine offene Auswahl'); const o = c[b.pick]; if (!o) throw new Err('Bitte A oder B wählen');
+    g.choices = g.choices.filter(x => x !== c); bankMove(g, me.id, o.cur, o.amt, 'karte', c.title); news(g, `🎴 ${me.name} wählt bei „${c.title}“: ${o.amt} ${o.cur}`);
   },
   setProperty(g, me, b) { // Wert der Grundstücke/Häuser je Spieler (Bewertungsmethode noch offen → vom Spielleiter eingetragen)
     if (me.id !== g.hostId) throw new Err('Nur der Spielleiter', 403); const v = Number(b.value);
@@ -670,7 +675,7 @@ const server = http.createServer(async (req, res) => {
   } catch (e) { json(res, e.status || 500, { error: e.status ? e.message : 'Serverfehler' }); if (!e.status) console.error(e); }
 });
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`\nECONOMY & POWER läuft auf http://localhost:${PORT}`);
+  console.log(`\nWIRTSCHAFTSWUNDER DLC läuft auf http://localhost:${PORT}`);
   for (const u of Object.values(os.networkInterfaces()).flat().filter(i => i.family === 'IPv4' && !i.internal)) console.log(`Für Handys im selben WLAN: http://${u.address}:${PORT}`);
 });
 process.on('SIGTERM', () => { try { fs.writeFileSync(DATA, JSON.stringify(games)); } catch { } process.exit(0); });
