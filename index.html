@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>MONOPOLY DLC</title>
+<title>Economy &amp; Power</title>
 <style>
 :root{--bg:#f4f1e8;--card:#fff;--tx:#1d2a22;--mu:#667;--ac:#0b6b3a;--ac2:#c8102e;--bd:#d8d2c0}
 @media(prefers-color-scheme:dark){:root{--bg:#111a15;--card:#1b2820;--tx:#eef2ee;--mu:#9ab;--ac:#3ecf7e;--bd:#2f4136}}
@@ -33,11 +33,12 @@ input[type=checkbox]{width:22px;height:22px;flex:0 0 auto;padding:0}textarea{box
 .mini{display:flex;justify-content:space-between;font-weight:700;font-size:.85rem;padding:2px 4px 6px}.mini i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}.cg{background:#e2b43b}.cd{background:#35b36b}.cp{background:#8b6cf0}
 .card{border-radius:18px;box-shadow:0 1px 2px rgba(0,0,0,.05),0 8px 24px rgba(0,0,0,.05)}button{box-shadow:0 2px 0 rgba(0,0,0,.12);transition:transform .08s}button:active{transform:translateY(1px)}button.sec{box-shadow:none}
 .tabs{margin:0;padding:2px 0 8px}.tabs button{border-radius:999px;margin:0}h1{font-size:1.25rem;letter-spacing:.02em}h2{font-size:1.1rem}
+.up{color:#1a9e55;font-weight:700}.dn{color:#c8102e;font-weight:700}.statbox{background:var(--bg);border-radius:12px;padding:10px;flex:1}
 </style>
 </head>
 <body>
 <main>
-<h1>MONOPOLY <b>DLC</b> · Economy &amp; Power</h1>
+<h1>ECONOMY <b>&amp;</b> POWER</h1>
 <div id="err"></div>
 <div id="app"></div>
 </main>
@@ -47,6 +48,7 @@ const $ = s => document.querySelector(s);
 const el = (t, a = {}, ...k) => { const e = document.createElement(t); for (const [x, v] of Object.entries(a)) x.startsWith('on') ? e[x] = v : x === 'class' ? e.className = v : v === false || v == null ? 0 : e.setAttribute(x, v === true ? '' : v); k.flat().forEach(c => e.append(c)); return e; };
 const S = { tab: 'konto', code: null, token: null, st: null, info: null, es: null };
 const urlCode = (location.pathname.match(/\/join\/([A-Za-z0-9]+)/) || [])[1] || new URLSearchParams(location.search).get('code');
+const fmtPct = v => (v >= 0 ? '+' : '') + v.toFixed(1).replace('.', ',') + ' %';
 const fmt = n => n.toLocaleString('de-DE');
 function showErr(m) { const e = $('#err'); e.innerHTML = ''; if (m) { e.append(el('div', { class: 'err' }, m)); setTimeout(() => e.innerHTML = '', 6000); } }
 async function api(path, method = 'GET', data) {
@@ -191,6 +193,22 @@ function game() {
   }
   a.append(pc);
   sec('aktien');
+  { // ---- Börsenstatistik ----
+    const co = st.stocks.companies, H = st.stocks.hist, ix = H.map(x => x.p.reduce((sm, v, i) => sm + v / co[i].base * 100, 0) / co.length), cur = ix[ix.length - 1], chg = cur - 100;
+    const line = (vals, w, hg, col) => { const mn = Math.min(...vals), mx = Math.max(...vals), sp = mx - mn || 1, pts = vals.map((v, i) => `${(i * w / Math.max(vals.length - 1, 1)).toFixed(1)},${(hg - 3 - (v - mn) / sp * (hg - 6)).toFixed(1)}`).join(' '), d = document.createElement('div');
+      d.innerHTML = `<svg viewBox="0 0 ${w} ${hg}" width="100%" height="${hg}" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="${col}" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`; return d; };
+    const sc = el('div', { class: 'card' }, el('h2', {}, '📊 Börsenstatistik'), el('div', {}, el('b', { style: 'font-size:1.9rem' }, cur.toFixed(1).replace('.', ',')), el('span', { class: chg >= 0 ? 'up' : 'dn' }, `  ${chg >= 0 ? '▲' : '▼'} ${fmtPct(Math.abs(chg)).replace('+', '')} seit Start`)), el('div', { class: 'mu' }, 'Marktindex: Durchschnitt aller Kurse im Verhältnis zu ihrem Startkurs (Start = 100).'));
+    if (ix.length > 1) sc.append(line(ix, 300, 90, chg >= 0 ? '#1a9e55' : '#c8102e'), el('div', { class: 'mu' }, `Hoch ${Math.max(...ix).toFixed(1)} · Tief ${Math.min(...ix).toFixed(1)} · ${H.length - 1} Kursbewegungen`));
+    else sc.append(el('div', { class: 'mu', style: 'margin-top:8px' }, 'Noch keine Kursbewegung – der Verlauf startet mit der ersten Ereigniskarte.'));
+    const perf = co.map(c => ({ c, p: (c.price / c.base - 1) * 100 })).sort((x, y) => y.p - x.p), best = perf[0], worst = perf[perf.length - 1];
+    sc.append(el('div', { class: 'row', style: 'margin-top:10px' }, el('div', { class: 'statbox' }, el('div', { class: 'mu' }, '🏆 Bester Wert'), el('b', {}, best.c.name), el('div', { class: best.p >= 0 ? 'up' : 'dn' }, fmtPct(best.p))), el('div', { class: 'statbox' }, el('div', { class: 'mu' }, '📉 Schwächster Wert'), el('b', {}, worst.c.name), el('div', { class: worst.p >= 0 ? 'up' : 'dn' }, fmtPct(worst.p)))));
+    co.forEach((c, i) => { const v = H.map(x => x.p[i]), pc = (c.price / c.base - 1) * 100, avg = Math.round(v.reduce((x, y) => x + y, 0) / v.length);
+      sc.append(el('div', { class: 'pl' }, el('div', { class: 'row' }, el('div', {}, el('b', {}, c.name), el('div', { class: 'mu' }, `Start ${c.base} G · Hoch ${Math.max(...v)} · Tief ${Math.min(...v)} · Ø ${avg}`)), el('div', { style: 'text-align:right;flex:0 0 auto' }, el('b', {}, c.price + ' G'), el('div', { class: pc >= 0 ? 'up' : 'dn' }, fmtPct(pc)))), v.length > 1 ? line(v, 300, 44, pc >= 0 ? '#1a9e55' : '#c8102e') : '')); });
+    const own = co.filter(c => c.held > 0); if (own.length) { const wert = own.reduce((x, c) => x + c.held * c.price, 0), eins = own.reduce((x, c) => x + c.held * c.avg, 0), gv = wert - eins;
+      sc.append(el('div', { class: 'pl' }, el('b', {}, '💼 Dein Depot'), el('div', {}, `Wert ${fmt(wert)} G · Einstand ${fmt(eins)} G`), el('div', { class: gv >= 0 ? 'up' : 'dn' }, `${gv >= 0 ? 'Gewinn' : 'Verlust'}: ${fmt(Math.abs(gv))} G (${fmtPct(eins ? gv / eins * 100 : 0)})`))); }
+    if (H.length > 1) sc.append(el('div', { class: 'mu', style: 'margin-top:8px' }, 'Letzte Kursereignisse:'), ...H.slice(1).slice(-5).reverse().map(x => el('div', { class: 'news' }, x.e)));
+    a.append(sc);
+  }
   // Aktienmarkt
   const sk = el('div', { class: 'card' }, el('h2', {}, 'Aktienmarkt'));
   sk.append(el('div', { class: 'mu' }, 'Beim Verkauf mit Gewinn gehen 5 % des Gewinns an die Frei-Parken-Kasse.'));
@@ -244,7 +262,7 @@ function game() {
   const chkRow = (box, text) => el('label', { style: 'display:flex;gap:8px;align-items:center;color:var(--tx);font-size:1rem' }, box, text), pn = id => id == null ? 'Schwarzmarkt' : (st.players.find(p => p.id === id)?.name || '?');
   { // ---- Handel: Verträge & Schwarzmarkt ----
     sec('handel'); const others = st.players.filter(p => p.id !== st.me);
-    const ct = el('select', {}, st.meta.contractTypes.map(x => el('option', {}, x))), ctt = el('input', { maxlength: 20, placeholder: 'Titel, z. B. Parkstraße' }), ctx = ta('Pflichten, Fristen, Laufzeit …'), chk = others.map(p => [p, el('input', { type: 'checkbox' })]);
+    const ct = el('select', {}, st.meta.contractTypes.map(x => el('option', {}, x))), ctt = el('input', { maxlength: 20, placeholder: 'Titel, z. B. Hafenstraße' }), ctx = ta('Pflichten, Fristen, Laufzeit …'), chk = others.map(p => [p, el('input', { type: 'checkbox' })]);
     const camt = el('input', { type: 'number', min: 0, inputmode: 'numeric', placeholder: 'Zahlung bei Abschluss in G (optional)' }), cpay = el('select', {}, opts(st.players.map(p => [p.id, 'Zahler: ' + p.name]))), cpe = el('select', {}, opts(st.players.map(p => [p.id, 'Empfänger: ' + p.name])));
     const cbr = el('select', {}, el('option', { value: '' }, 'Kein Makler'), opts(st.players.filter(p => p.role === 'makler').map(p => [p.id, `Makler ${p.name} (5 % Provision vom Empfänger)`])));
     a.append(el('div', { class: 'card' }, el('h2', {}, '📄 Neuer Vertrag'), el('div', { class: 'mu' }, 'Ein Vertrag gilt erst, wenn alle Beteiligten zugestimmt haben, und ist nur für sie sichtbar.'), ct, ctt, ctx, el('div', { class: 'mu', style: 'margin-top:8px' }, 'Vertragspartner:'), chk.map(([p, c]) => chkRow(c, p.name)), camt, cpay, cpe, cbr,
