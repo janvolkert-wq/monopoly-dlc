@@ -23,6 +23,16 @@ input[type=checkbox]{width:22px;height:22px;flex:0 0 auto;padding:0}textarea{box
 .tag{font-size:.75rem;background:var(--ac);color:#fff;border-radius:6px;padding:1px 6px;margin-left:6px}
 .tabs{display:flex;gap:6px;overflow-x:auto;margin:12px 0;padding-bottom:4px}.tabs button{margin:0;flex:0 0 auto;padding:9px 12px;font-size:14px}.news{padding:8px 0;border-top:1px solid var(--bd);font-size:.9rem}
 .bal{display:flex;gap:8px;text-align:center}.bal div{flex:1;background:var(--bg);border-radius:10px;padding:10px}.bal b{display:block;font-size:1.3rem}
+.hero{background:linear-gradient(135deg,#0a5d33 0%,#0f8a4e 60%,#14a85d 100%);color:#fff;border-radius:22px;padding:18px;margin:12px 0;box-shadow:0 10px 30px rgba(10,93,51,.35)}
+.hero-top{display:flex;gap:8px;flex-wrap:wrap}.badge{background:rgba(255,255,255,.22);padding:4px 10px;border-radius:999px;font-size:.78rem;font-weight:700}.badge.soft{background:rgba(0,0,0,.18);font-weight:600}
+.hero-name{font-size:1.05rem;font-weight:700;margin-top:10px}.hero-lbl{font-size:.72rem;text-transform:uppercase;letter-spacing:.12em;opacity:.8;margin-top:10px}
+.gbig{font-size:2.9rem;font-weight:800;line-height:1.1;letter-spacing:-.02em}.gbig small{font-size:1.1rem;font-weight:700;opacity:.85}
+.coins{display:flex;gap:10px;margin-top:10px}.coin{flex:1;background:rgba(255,255,255,.16);border-radius:14px;padding:8px 12px;display:flex;justify-content:space-between;align-items:center}.coin span{font-weight:800;opacity:.85}.coin b{font-size:1.25rem}
+.neg,.neg b{color:#ffd0d0}.hero-sub{margin-top:10px;font-size:.8rem;opacity:.85}
+.sticky{position:sticky;top:0;z-index:20;background:var(--bg);margin:0 -16px;padding:8px 16px 2px;box-shadow:0 8px 12px -12px rgba(0,0,0,.45)}
+.mini{display:flex;justify-content:space-between;font-weight:700;font-size:.85rem;padding:2px 4px 6px}.mini i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}.cg{background:#e2b43b}.cd{background:#35b36b}.cp{background:#8b6cf0}
+.card{border-radius:18px;box-shadow:0 1px 2px rgba(0,0,0,.05),0 8px 24px rgba(0,0,0,.05)}button{box-shadow:0 2px 0 rgba(0,0,0,.12);transition:transform .08s}button:active{transform:translateY(1px)}button.sec{box-shadow:none}
+.tabs{margin:0;padding:2px 0 8px}.tabs button{border-radius:999px;margin:0}h1{font-size:1.25rem;letter-spacing:.02em}h2{font-size:1.1rem}
 </style>
 </head>
 <body>
@@ -133,12 +143,12 @@ function lobby() {
 function game() {
   const st = S.st, root = $('#app'), me = st.players.find(p => p.id === st.me), r = st.roles[me.role]; let a = root; const secs = {}, sec = k => (a = secs[k] = el('div')), bar = el('div', { class: 'tabs' });
   switcher(a);
-  a.append(el('div', { class: 'card' }, el('h2', {}, `${st.name} · Deine Runde ${st.rnd}`), el('div', {}, 'Deine Rolle: ', el('b', {}, r.name)), el('div', { class: 'mu' }, `Gehalt bei eigenem Überqueren von LOS: ${r.salary} G`)));
-  const ac = st.account;
-  if (ac) a.append(el('div', { class: 'card' }, el('h2', {}, 'Dein Konto'), el('div', { class: 'bal' }, el('div', {}, el('b', {}, fmt(ac.G)), 'G'), el('div', {}, el('b', {}, fmt(ac.D)), 'D'), el('div', {}, el('b', {}, fmt(ac.P)), 'P'))));
-  root.append(bar);
+  const ac = st.account, neg = v => v < 0 ? ' neg' : '';
+  a.append(el('div', { class: 'hero' }, el('div', { class: 'hero-top' }, el('span', { class: 'badge' }, r.name), el('span', { class: 'badge soft' }, `${st.name} · Runde ${st.rnd}`)), el('div', { class: 'hero-name' }, me.name), el('div', { class: 'hero-lbl' }, 'Dein Konto'),
+    el('div', { class: 'gbig' + neg(ac.G) }, fmt(ac.G), el('small', {}, ' G')), el('div', { class: 'coins' }, el('div', { class: 'coin' + neg(ac.D) }, el('span', {}, 'D'), el('b', {}, fmt(ac.D))), el('div', { class: 'coin' + neg(ac.P) }, el('span', {}, 'P'), el('b', {}, fmt(ac.P)))), el('div', { class: 'hero-sub' }, `Gehalt bei LOS: ${r.salary} G`)));
+  root.append(el('div', { class: 'sticky' }, el('div', { class: 'mini' }, el('span', {}, el('i', { class: 'cg' }), fmt(ac.G) + ' G'), el('span', {}, el('i', { class: 'cd' }), fmt(ac.D) + ' D'), el('span', {}, el('i', { class: 'cp' }), fmt(ac.P) + ' P')), bar));
   const l = el('div', { class: 'card' }, el('h2', {}, 'Mitspieler'));
-  st.players.forEach(p => l.append(el('div', { class: 'pl' }, el('span', { class: 'dot' + (p.online ? ' on' : '') }), `${p.name} – ${st.roles[p.role].name}${p.insolvent ? ' · ⚠ insolvent' : ''}`)));
+  st.players.forEach(p => l.append(el('div', { class: 'pl' }, el('span', { class: 'dot' + (p.online ? ' on' : '') }), `${p.name} – ${st.roles[p.role].name}${p.insolvent ? ' · ⚠ insolvent' : ''}`, el('div', { class: 'mu' }, `🏠 ${st.props[p.id].streets} Straßen · ${st.props[p.id].houses} Häuser · ${st.props[p.id].hotels} Hotels`))));
   const nm = id => id ? (st.players.find(p => p.id === id)?.name || '?') : 'Bank';
   sec('konto');
   // LOS-Gehalt
@@ -152,11 +162,10 @@ function game() {
   const pvEl = el('input', { type: 'checkbox' }), pvLab = el('label', { style: 'display:flex;gap:8px;align-items:center;color:var(--tx);font-size:.95rem' }, pvEl, 'Geheimes Schwarzmarkt-Geschäft (nur D, Notiz bleibt privat)');
   const tr = el('div', { class: 'card' }, el('h2', {}, 'Überweisen'), to, el('div', { class: 'row', style: 'margin-top:8px' }, am, cur), note, pvLab,
     el('button', { class: 'w', onclick: async () => { await act('transfer', { to: to.value, cur: cur.value, amount: am.value, note: note.value, private: pvEl.checked && cur.value === 'D' }); am.value = note.value = ''; pvEl.checked = false; } }, 'Senden'));
-  const cc = el('select', {}, el('option', {}, 'G'), el('option', {}, 'D')), ca = el('input', { type: 'number', min: 1, inputmode: 'numeric', placeholder: 'Betrag' });
-  const pk = el('div', { class: 'card' }, el('h2', {}, 'In Pokerchips umwandeln'), el('div', { class: 'mu' }, `LOS-Gehälter erhalten: ${st.los}/3 · 1:1, nicht rückgängig zu machen`));
-  if (st.los >= 3) pk.append(el('div', { class: 'row', style: 'margin-top:8px' }, ca, cc), el('button', { class: 'w', onclick: async () => { await act('convert', { cur: cc.value, amount: ca.value }); ca.value = ''; } }, 'Umwandeln'));
-  else pk.append(el('div', { class: 'mu' }, 'Poker-Sperre aktiv.'));
-  a.append(los, tr, pk);
+  const FR = el('select', {}, ['G', 'D', 'P'].map(x => el('option', {}, x))), TO = el('select', {}, ['G', 'D', 'P'].map(x => el('option', {}, x))), xa = el('input', { type: 'number', min: 1, inputmode: 'numeric', placeholder: 'Betrag' }); TO.value = 'D';
+  const exc = el('div', { class: 'card' }, el('h2', {}, '🔄 Währungsumtausch'), el('div', { class: 'mu' }, `1 G = 1 D = 1 P · ohne Gebühr · jederzeit, auch teilweise. D-Umtausch: noch ${fmt(st.ex.dLeft)} von ${fmt(st.ex.dLimit)} D in dieser Runde (hin und zurück zusammen). ` + (st.ex.los >= 3 ? 'Pokerchips (P) sind freigeschaltet.' : `Pokerchips erst nach 3 LOS-Gehältern (du hast ${st.ex.los}).`)),
+    el('div', { class: 'row', style: 'margin-top:8px' }, FR, el('span', { style: 'flex:0 0 auto' }, '→'), TO), xa, el('button', { class: 'w', onclick: async () => { await act('exchange', { from: FR.value, to: TO.value, amount: xa.value }); xa.value = ''; } }, 'Umtauschen'));
+  a.append(los, tr, exc);
   sec('bank');
   // Bankdirektor
   if (st.bank) {
@@ -199,8 +208,8 @@ function game() {
   a.append(sk);
   a = secs.bank;
   // Kredite
-  const ST = { requested: 'beantragt', active: 'aktiv', repaid: 'zurückgezahlt', rejected: 'abgelehnt' }, kc = el('div', { class: 'card' }, el('h2', {}, 'Kredite (10 % Zins)'));
-  kc.append(el('div', { class: 'row' }, [500, 1000, 1500].map(v => el('button', { class: 'sec', onclick: () => confirm(`${v} G beantragen? Rückzahlung: ${Math.round(v * 1.1)} G`) && act('loanRequest', { amount: v }) }, v + ' G'))));
+  const ST = { requested: 'beantragt', active: 'aktiv', repaid: 'zurückgezahlt', rejected: 'abgelehnt' }, kc = el('div', { class: 'card' }, el('h2', {}, `Kredite (${Math.round(st.rate * 100)} % Zins)`));
+  kc.append(el('div', { class: 'row' }, [500, 1000, 1500].map(v => el('button', { class: 'sec', onclick: () => confirm(`${v} G beantragen? Rückzahlung: ${Math.round(v * (1 + st.rate))} G`) && act('loanRequest', { amount: v }) }, v + ' G'))));
   st.loans.filter(l => l.status !== 'rejected' && l.status !== 'repaid' || l.pid === st.me).forEach(l => {
     const own = l.pid === st.me, due = l.dueIn === null ? '' : l.dueIn > 0 ? ` · fällig in ${l.dueIn} LOS` : l.dueIn === 0 ? ' · FÄLLIG' : ' · ÜBERFÄLLIG';
     const row = el('div', { class: 'pl' }, el('b', {}, `${own ? 'Du' : nm(l.pid)}: ${fmt(l.principal)} G → ${fmt(l.repay)} G`), el('div', { class: 'mu' }, ST[l.status] + due + (l.deferred ? ' · Aufschub gewährt' : '')));
@@ -210,13 +219,13 @@ function game() {
     kc.append(row);
   });
   a.append(kc);
-  const LBL = { kredit_auszahlung: 'Kredit', kredit_rückzahlung: 'Kreditrückzahlung', kredit_bonus: 'Kredit-Bonus', verzugsgebühr: 'Verzugsgebühr', startkapital: 'Startkapital', gehalt: 'LOS-Gehalt', überweisung: 'Überweisung', bank_auszahlung: 'Bankauszahlung', bank_einzug: 'Bankeinzug', los_abgelehnt: 'LOS abgelehnt', vertrag_zahlung: 'Vertragszahlung', maklerprovision: 'Maklerprovision', gerichtsurteil: 'Gerichtsurteil', anwaltsgebühr: 'Anwaltsgebühr', schwarzmarkt: 'Schwarzmarkt', poker_einsatz: 'Poker-Einsatz', poker_gewinn: 'Poker-Gewinn', poker_rückgabe: 'Poker-Rückgabe', auktion: 'Auktion', gebot_verfallen: 'Gebot verfallen', förderprogramm: 'Förderprogramm', freiparken_einzahlung: 'Frei Parken: Einzahlung', freiparken_auszahlung: 'Frei Parken: Auszahlung', aktiengebühr: 'Gewinnsteuer (Aktien)', freigabe_abgelehnt: 'Freigabe abgelehnt', aktienkauf: 'Aktienkauf', aktienverkauf: 'Aktienverkauf', dividende: 'Dividende', zahlungsaufschub: 'Zahlungsaufschub', umwandlung: 'Umwandlung' };
+  const LBL = { umtausch: 'Währungsumtausch', spielleiter_buchung: 'Spielleiter-Buchung', transaktionssteuer: 'Transaktionssteuer', karte: 'Karte', gesetz: 'Gesetz', kredit_auszahlung: 'Kredit', kredit_rückzahlung: 'Kreditrückzahlung', kredit_bonus: 'Kredit-Bonus', verzugsgebühr: 'Verzugsgebühr', startkapital: 'Startkapital', gehalt: 'LOS-Gehalt', überweisung: 'Überweisung', bank_auszahlung: 'Bankauszahlung', bank_einzug: 'Bankeinzug', los_abgelehnt: 'LOS abgelehnt', vertrag_zahlung: 'Vertragszahlung', maklerprovision: 'Maklerprovision', gerichtsurteil: 'Gerichtsurteil', anwaltsgebühr: 'Anwaltsgebühr', schwarzmarkt: 'Schwarzmarkt', auktion: 'Auktion', gebot_verfallen: 'Gebot verfallen', förderprogramm: 'Förderprogramm', freiparken_einzahlung: 'Frei Parken: Einzahlung', freiparken_auszahlung: 'Frei Parken: Auszahlung', aktiengebühr: 'Gewinnsteuer (Aktien)', freigabe_abgelehnt: 'Freigabe abgelehnt', aktienkauf: 'Aktienkauf', aktienverkauf: 'Aktienverkauf', dividende: 'Dividende', zahlungsaufschub: 'Zahlungsaufschub', umwandlung: 'Umwandlung' };
   const lg = el('div', { class: 'card' }, el('h2', {}, st.bank ? 'Protokoll (alle Buchungen)' : 'Meine Buchungen'));
   st.log.forEach(e => lg.append(el('div', { class: 'pl' }, el('b', {}, `${LBL[e.type] || e.type}: ${e.type === 'los_abgelehnt' ? '' : fmt(e.amt) + ' ' + e.cur}`), el('div', { class: 'mu' }, `${nm(e.from)} → ${nm(e.to)}${(e.note ? ' · ' + e.note : '') + (e.privNote ? ' · 🔒 ' + e.privNote : '')} · ${new Date(e.t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`))));
   a.append(lg);
   // ---- Politik ----
   sec('politik'); const lw = st.laws, pcard = el('div', { class: 'card' }, el('h2', {}, '🏛️ Gesetze'), el('div', { class: 'mu' }, 'Der Bürgermeister schlägt vor, alle stimmen ab (einfache Mehrheit, bei Gleichstand abgelehnt). Ein Gesetz gilt 3 Runden des Bürgermeisters.'));
-  if (lw.active.length) lw.active.forEach(x => pcard.append(el('div', { class: 'pl' }, el('b', {}, x.name), el('div', { class: 'mu' }, `${x.desc} · noch ${x.left} Runde${x.left > 1 ? 'n' : ''} · ${x.digital ? 'wirkt automatisch' : 'Tischregel'}`))));
+  if (lw.active.length) lw.active.forEach(x => pcard.append(el('div', { class: 'pl' }, el('b', {}, x.name), el('div', { class: 'mu' }, `${x.desc} · noch ${x.left} Runde${x.left > 1 ? 'n' : ''} · ${x.kind === 'digital' ? 'wirkt automatisch' : 'Tischregel'}`))));
   else pcard.append(el('div', { class: 'mu', style: 'margin-top:8px' }, 'Aktuell gelten keine Gesetze.'));
   a.append(pcard);
   if (lw.vote) {
@@ -232,7 +241,7 @@ function game() {
     a.append(pr);
   }
   const opts = items => items.map(([v, t]) => el('option', { value: v }, t)), ta = ph => el('textarea', { rows: 3, maxlength: 300, placeholder: ph, style: 'width:100%;padding:12px;font-size:16px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx);font-family:inherit;margin-top:8px' });
-  const chkRow = (box, text) => el('label', { style: 'display:flex;gap:8px;align-items:center;color:var(--tx);font-size:1rem' }, box, text), pn = id => st.players.find(p => p.id === id)?.name || '?';
+  const chkRow = (box, text) => el('label', { style: 'display:flex;gap:8px;align-items:center;color:var(--tx);font-size:1rem' }, box, text), pn = id => id == null ? 'Schwarzmarkt' : (st.players.find(p => p.id === id)?.name || '?');
   { // ---- Handel: Verträge & Schwarzmarkt ----
     sec('handel'); const others = st.players.filter(p => p.id !== st.me);
     const ct = el('select', {}, st.meta.contractTypes.map(x => el('option', {}, x))), ctt = el('input', { maxlength: 20, placeholder: 'Titel, z. B. Parkstraße' }), ctx = ta('Pflichten, Fristen, Laufzeit …'), chk = others.map(p => [p, el('input', { type: 'checkbox' })]);
@@ -293,22 +302,29 @@ function game() {
     if (!st.bankrupt.some(x => x.pid === st.me)) ic.append(el('button', { class: 'sec w', onclick: () => safeLeave(['⚠ Wirklich Insolvenz erklären?\n\nDu kannst fällige Verpflichtungen nicht erfüllen. Die Spielleitung prüft das.', '⚠ LETZTE WARNUNG: Der Eintrag wird für alle sichtbar dokumentiert.'], 'INSOLVENZ', () => act('bankruptDeclare')) }, 'Insolvenz erklären'));
     a.append(ic);
   }
-  { // ---- Casino & Poker ----
-    sec('casino'); const tt = el('input', { maxlength: 20, placeholder: 'Name, z. B. Freitagsrunde' }), off = el('input', { type: 'checkbox' });
-    a.append(el('div', { class: 'card' }, el('h2', {}, '🃏 Pokertisch eröffnen'), el('div', { class: 'mu' }, 'Texas Hold’em wird am Tisch gespielt, die Chips bleiben physisch. Die Seite führt Einsätze und Pot (Spielchips ohne Geldwert). Jeder darf jederzeit eine Runde vorschlagen.'), tt,
-      me.role === 'casino' ? chkRow(off, 'Offizielles Casino-Ereignis (nach Casino-Karte)') : '', el('button', { class: 'w', onclick: async () => { await act('pokerOpen', { title: tt.value, official: off.checked }); tt.value = ''; off.checked = false; } }, 'Tisch eröffnen')));
-    const pc2 = el('div', { class: 'card' }, el('h2', {}, 'Tische')); if (!st.poker.length) pc2.append(el('div', { class: 'mu' }, 'Noch keine Tische.'));
-    st.poker.forEach(tb => { const row = el('div', { class: 'pl' }, el('b', {}, `${tb.official ? '🎰 ' : ''}${tb.title}`), el('div', { class: 'mu' }, `Leitung: ${pn(tb.by)} · Pot: ${fmt(tb.pot)} P · ${tb.status === 'open' ? 'läuft' : 'beendet' + (tb.winners.length ? ' – Gewinner: ' + tb.winners.map(pn).join(', ') : ' (abgebrochen)')}`), tb.players.map(p => el('div', {}, `${pn(p.pid)}: ${fmt(p.stake)} P`)));
-      if (tb.status === 'open') { const sk = el('input', { type: 'number', min: 1, inputmode: 'numeric', placeholder: 'Einsatz in P' }); row.append(el('div', { class: 'row', style: 'margin-top:6px' }, sk, el('button', { onclick: async () => { await act('pokerJoin', { tableId: tb.id, stake: sk.value }); sk.value = ''; } }, 'Einsetzen')));
-        if (tb.canClose && tb.players.length) { const wc = tb.players.map(p => [p.pid, el('input', { type: 'checkbox' })]); row.append(el('div', { class: 'mu', style: 'margin-top:8px' }, 'Gewinner (bei Teilung mehrere wählen):'), wc.map(([pid, c]) => chkRow(c, pn(pid))),
-          el('button', { class: 'w', onclick: () => act('pokerPayout', { tableId: tb.id, winnerIds: wc.filter(([, c]) => c.checked).map(([p]) => p) }) }, 'Pot auszahlen'), el('button', { class: 'sec w', onclick: () => confirm('Tisch abbrechen? Alle Einsätze gehen zurück.') && act('pokerCancel', { tableId: tb.id }) }, 'Abbrechen (Einsätze zurück)')); } }
-      pc2.append(row); }); a.append(pc2);
+  if (st.me === st.hostId && st.cards) { // ---- Spielleiter: Karten, Buchung, Immobilien-Zähler ----
+    sec('spielleiter');
+    const dk = el('select', {}, Object.entries(st.cards).map(([k, v]) => el('option', { value: k }, v.name))), cs2 = el('select', {}), tg = el('select', {}, opts(st.players.map(p => [p.id, p.name]))), ch = el('select', {}, el('option', { value: 'a' }, 'Wahl A (erste Option)'), el('option', { value: 'b' }, 'Wahl B (zweite Option)')),
+      tx = el('input', { maxlength: 200, placeholder: 'Geheimer Inhalt des Angebots (nur Käufer sieht ihn)' }), pv2 = el('div', { class: 'mu', style: 'margin:8px 0' });
+    const cur = () => st.cards[dk.value].cards.find(x => x.id === cs2.value) || {};
+    const upd = () => { const c = cur(); S.card = cs2.value; pv2.textContent = `${c.d || ''} ${c.manual ? '· Nur Nachricht – wird am Tisch umgesetzt (Buchung unten möglich).' : '· Wird automatisch gebucht.'}`; tg.style.display = c.target ? '' : 'none'; ch.style.display = c.choice ? '' : 'none'; tx.style.display = c.text ? '' : 'none'; };
+    const fill = () => { cs2.innerHTML = ''; st.cards[dk.value].cards.forEach(c => cs2.append(el('option', { value: c.id }, c.t))); };
+    dk.value = S.deck && st.cards[S.deck] ? S.deck : Object.keys(st.cards)[0]; fill(); if (S.card && st.cards[dk.value].cards.some(c => c.id === S.card)) cs2.value = S.card; upd();
+    dk.onchange = () => { S.deck = dk.value; S.card = null; fill(); upd(); }; cs2.onchange = upd;
+    a.append(el('div', { class: 'card' }, el('h2', {}, '🎴 Karte auslösen'), el('div', { class: 'mu' }, 'Ziehe die Karte am Tisch, wähle sie hier aus – die Seite bucht automatisch und meldet es allen.'), dk, cs2, pv2, tg, ch, tx,
+      el('button', { class: 'w', onclick: async () => { const c = cur(); if (!confirm(`Karte „${c.t}“ jetzt auslösen?`)) return; await act('cardPlay', { deck: dk.value, cardId: cs2.value, targetId: tg.value, choice: ch.value, text: tx.value }); tx.value = ''; } }, 'Karte auslösen')));
+    const bp = el('select', {}, opts(st.players.map(p => [p.id, p.name]))), bc = el('select', {}, el('option', {}, 'G'), el('option', {}, 'D'), el('option', {}, 'P')), ba = el('input', { type: 'number', inputmode: 'numeric', placeholder: 'Betrag (− = abziehen)' }), bn = el('input', { maxlength: 20, placeholder: 'Begründung (Pflicht)' });
+    a.append(el('div', { class: 'card' }, el('h2', {}, '✍️ Spielleiter-Buchung'), el('div', { class: 'mu' }, 'Für manuelle Karten und Belohnungen. Jede Buchung steht mit Begründung im Protokoll. G läuft über die Bankreserve.'), bp, el('div', { class: 'row', style: 'margin-top:8px' }, ba, bc), bn, el('button', { class: 'w', onclick: async () => { await act('hostBook', { playerId: bp.value, cur: bc.value, amount: ba.value, note: bn.value }); ba.value = bn.value = ''; } }, 'Buchen')));
+    const pc3 = el('div', { class: 'card' }, el('h2', {}, '🏠 Immobilien-Zähler'), el('div', { class: 'mu' }, 'Straßen · Häuser · Hotels je Spieler. Gesetze und Karten (Grundsteuer, Immobilienboom …) rechnen damit.'));
+    st.players.forEach(p => { const v = st.props[p.id], mk = k => el('input', { type: 'number', min: 0, inputmode: 'numeric', value: v[k], style: 'max-width:70px;text-align:center' }), s1 = mk('streets'), s2 = mk('houses'), s3 = mk('hotels');
+      pc3.append(el('div', { class: 'pl' }, el('b', {}, p.name), el('div', { class: 'row', style: 'margin-top:6px' }, s1, s2, s3, el('button', { class: 'sec', onclick: () => act('setProps', { playerId: p.id, streets: s1.value, houses: s2.value, hotels: s3.value }) }, 'Speichern')))); });
+    a.append(pc3);
   }
   // ---- Spiel: Fähigkeiten, Infos, Nachrichten, Mitspieler, Ende ----
   sec('spiel');
   if (me.role === 'investor' || me.role === 'journalist') {
     const fc2 = el('div', { class: 'card' }, el('h2', {}, `Fähigkeiten – ${r.name}`), el('div', { class: 'mu' }, `Deine Runde ${st.rnd} (neue Runde mit deinem nächsten bestätigten LOS)`));
-    if (me.role === 'investor') { const sel = el('select', {}, st.stocks.companies.map(c => el('option', { value: c.id }, c.name)));
+    if (me.role === 'investor') { const sel = el('select', {}, st.stocks.companies.map(c => el('option', { value: c.id }, c.name)), el('option', { value: 'market' }, 'Marktstimmung (gesamt)'));
       fc2.append(el('button', { class: 'sec w', disabled: !!st.used.peek, onclick: () => act('investorPeek') }, st.used.peek ? '✓ Nächste Aktienkarte (diese Runde benutzt)' : '👁 Nächste Aktienkarte ansehen (1× pro Runde)'),
         el('button', { class: 'sec w', disabled: !!st.used.free || st.freeArmed, onclick: () => act('investorFree') }, st.freeArmed ? '✓ Nächster Handel ist gebührenfrei' : st.used.free ? '✓ Gebührenfrei (diese Runde benutzt)' : '💸 Nächsten Aktienhandel gebührenfrei (1× pro Runde)'),
         el('div', { class: 'mu', style: 'margin-top:10px' }, 'Firmeninfo (1× pro Spiel):'), sel, el('button', { class: 'sec w', disabled: !!st.used.info, onclick: () => act('investorInfo', { co: sel.value }) }, st.used.info ? '✓ Firmeninfo benutzt' : 'Info anfordern')); }
@@ -328,9 +344,9 @@ function game() {
   a.append(l, el('button', { class: 'sec w', style: 'margin-top:40px', onclick: () => safeLeave([
     '⚠ Wirklich von diesem Gerät abmelden?\n\nDein Zugang zu diesem Spiel (Rolle, Konto, Aktien, Kredite) wird von diesem Gerät gelöscht.',
     '⚠ LETZTE WARNUNG – das kann NICHT rückgängig gemacht werden!\n\nEs gibt keine Möglichkeit, dich wieder anzumelden. Dein Konto bleibt im Spiel, aber niemand kann es mehr bedienen – auch du nicht.' + (S.st.me === S.st.hostId ? '\n\nDu bist der Spielleiter: Ohne dich kann niemand Karten ziehen oder das Spiel verwalten!' : '')], 'ABMELDEN', clearSession) }, 'Auf diesem Gerät abmelden'));
-  const badge = { bank: st.pending.filter(x => x.canApprove).length + st.payouts.filter(x => x.canDecide).length + st.loans.filter(x => x.canDecide).length, politik: lw.vote && lw.vote.mine === undefined ? 1 : 0, handel: st.contracts.filter(c => c.status === 'offen' && !c.myOk).length, recht: st.cases.filter(c => (c.status === 'eingereicht' && st.me === st.hostId) || (c.status === 'entscheidung' && st.me === st.hostId) || (c.status === 'jury' && c.isJuror && !c.myVote) || c.lawyers.some(l => l.pid === st.me && !l.accepted)).length, casino: st.poker.filter(x => x.status === 'open').length };
+  const badge = { bank: st.pending.filter(x => x.canApprove).length + st.payouts.filter(x => x.canDecide).length + st.loans.filter(x => x.canDecide).length, politik: lw.vote && lw.vote.mine === undefined ? 1 : 0, handel: st.contracts.filter(c => c.status === 'offen' && !c.myOk).length, recht: st.cases.filter(c => (c.status === 'eingereicht' && st.me === st.hostId) || (c.status === 'entscheidung' && st.me === st.hostId) || (c.status === 'jury' && c.isJuror && !c.myVote) || c.lawyers.some(l => l.pid === st.me && !l.accepted)).length };
   if (!secs[S.tab]) S.tab = 'konto';
-  [['konto', '💳 Konto'], ['bank', '🏦 Bank'], ['aktien', '📈 Aktien'], ['politik', '🏛️ Politik'], ['handel', '📄 Handel'], ['recht', '⚖️ Recht'], ['casino', '🃏 Casino'], ['spiel', '👥 Spiel']].forEach(([k, t]) => bar.append(el('button', { class: k === S.tab ? '' : 'sec', onclick: () => { S.tab = k; render(); } }, t + (badge[k] ? ` ●${badge[k]}` : ''))));
+  [['konto', '💳 Konto'], ['bank', '🏦 Bank'], ['aktien', '📈 Aktien'], ['politik', '🏛️ Politik'], ['handel', '📄 Handel'], ['recht', '⚖️ Recht'], ['spiel', '👥 Spiel']].concat(st.me === st.hostId && st.cards ? [['spielleiter', '🎛 Spielleiter']] : []).forEach(([k, t]) => bar.append(el('button', { class: k === S.tab ? '' : 'sec', onclick: () => { S.tab = k; render(); } }, t + (badge[k] ? ` ●${badge[k]}` : ''))));
   root.append(secs[S.tab]);
 }
 
