@@ -92,6 +92,7 @@ function bankMove(g, pid, cur, amt, type, note) { // amt > 0: Bank gibt, amt < 0
 function applyOnceLaw(g, id) {
   for (const p of g.players) if (id === 'vermoegen' && g.accounts[p.id].G > 3000) bankMove(g, p.id, 'G', -100, 'gesetz', 'Vermögensabgabe');
 }
+const CASINO_RATE = 0.05; // 5 % Gebühr auf P → G/D an den Casino-Besitzer, keine Obergrenze
 const D_LIMIT = 1000, FTS = 5, INVEST_BONUS = 50;
 function dEx(g, pid) { const e = ((g.dEx ||= {})[pid] ||= { round: 0, used: 0 }), r = rnd(g, pid); if (e.round !== r) { e.round = r; e.used = 0; } return e; }
 function standings(g) {
@@ -122,7 +123,7 @@ function execVerdict(g, c, v) {
 // ---- Karten-Modul: die Karten liegen real am Tisch; der Spielleiter wählt die gezogene Karte, die Seite bucht die digitalen Effekte ----
 const gv = (id, t, d, cur, amt, x) => ({ id, t, d, fx: [{ k: 'give', cur, amt, who: 'target', ...x }] }), man = (id, t, d) => ({ id, t, d, fx: [] }), ev = (id, t, d, ...fx) => ({ id, t, d, fx });
 const gA = (amt, x) => ({ k: 'give', cur: 'G', amt, who: 'all', ...x }), sw = (id, t, d, price) => ({ id, t, d, fx: [{ k: 'offer', price, title: t }] });
-const DECK_NAMES = { gemein: 'Gemeinschaftskarten', ereignis: 'Öffentliche Ereignisse', casino: 'Casino-Karten', schwarz: 'Schwarzmarkt-Karten' };
+const DECK_NAMES = { sonder: 'Sonderkarten', ereignis: 'Öffentliche Ereignisse' };
 const DECKS = {
   gemein: [gv('g1', 'Erbschaft', 'Du erhältst 300 G von der Bank.', 'G', 300), gv('g2', 'Geschäftserfolg', 'Du erhältst 200 G von der Bank.', 'G', 200), gv('g3', 'Steuerrückzahlung', 'Du erhältst 150 G von der Bank.', 'G', 150),
     gv('g4', 'Wertvoller Fund', 'Du erhältst 100 D.', 'D', 100), gv('g5', 'Glückstag', 'Du erhältst 200 G von der Bank.', 'G', 200), gv('g6', 'Erfolgreiche Investition', 'Du erhältst 150 G von der Bank.', 'G', 150), gv('g7', 'Geschenk', 'Du erhältst 100 G von der Bank.', 'G', 100),
@@ -160,7 +161,9 @@ const DECKS = {
     ev('s22', 'Schwarzmarkt-Boom', 'Angebote sind für eine Runde 25 % günstiger.', { k: 'market', v: 'boom' }), ev('s23', 'Verdächtige Transaktion', 'Die Polizei darf eine begründete Untersuchung einleiten.', { k: 'reset', role: 'polizeichef', ability: 'investigate' }),
     man('s24', 'Geheime Auktion', 'Die Teilnahme an einer geheimen Auktion kostet 100 D (am Tisch).'), sw('s25', 'Insider-Netzwerk', 'Für 150 D erhält der Spieler zusätzliche geheime Informationen.', 150)],
 };
-const TARGET_DECKS = ['gemein', 'casino', 'schwarz']; // Stapel, bei denen vor dem Ziehen ein Spieler gewählt wird
+// Sonderkarten = Gemeinschaftskarten + Casino-Karten + Schwarzmarkt-Karten in EINEM Stapel (65 Karten)
+DECKS.sonder = [...DECKS.gemein.map(c => ({ ...c, cat: 'Gemeinschaft' })), ...DECKS.casino.map(c => ({ ...c, cat: 'Casino' })), ...DECKS.schwarz.map(c => ({ ...c, cat: 'Schwarzmarkt' }))]; delete DECKS.gemein; delete DECKS.casino; delete DECKS.schwarz;
+const TARGET_DECKS = ['sonder']; // Stapel, bei denen vor dem Ziehen ein Spieler gewählt wird
 const FIXED_DECKS = !!process.env.DECK_FIXED; // nur für Tests: feste Reihenfolge statt Zufall
 function drawCard(g, key) { // Mischen ohne Zurücklegen, bei leerem Stapel wird neu gemischt
   let d = ((g.decks ||= {})[key] ||= []); if (!d.length) { const ids = DECKS[key].map(c => c.id); d = g.decks[key] = FIXED_DECKS ? ids : shuffle(ids); }
@@ -173,7 +176,7 @@ function moodText(g) { const st = stocksOf(g); prepDeck(st); const rest = st.dec
 function nextCardText(g) { const c = prepDeck(stocksOf(g)); return `Die nächste Aktien-Ereigniskarte ist „${c.t}“: ${describe(c)}.`; }
 function offerSecret(g, id) { // Inhalt der Schwarzmarkt-Angebote: Informationen werden echt erzeugt, Dienste sind Gutscheine, die am Tisch eingelöst werden
   if (id === 's1') return moodText(g); if (id === 's4') return `${moodText(g)} ${nextCardText(g)}`; if (id === 's7') return nextCardText(g); if (id === 's25') return `${nextCardText(g)} ${moodText(g)}`;
-  const c = DECKS.schwarz.find(x => x.id === id); return c ? `Gutschein „${c.t}“: ${c.d} Der Spielleiter löst ihn am Tisch ein.` : 'Keine Information.';
+  const c = DECKS.sonder.find(x => x.id === id); return c ? `Gutschein „${c.t}“: ${c.d} Der Spielleiter löst ihn am Tisch ein.` : 'Keine Information.';
 }
 function applyCard(g, card, deckKey, ctx) {
   const { target } = ctx, active = g.players.filter(p => !(g.bankrupt || []).some(x => x.pid === p.id && x.status === 'bestätigt')), st = stocksOf(g), notes = [];
@@ -189,7 +192,39 @@ function applyCard(g, card, deckKey, ctx) {
     else if (f.k === 'tip') { const id = shuffle(COMPANIES.map(c => c[0]))[0]; prepDeck(st); const rest = st.deck.map(i => CARDS[i]).filter(c => c.all || c.co === id); addSecret(g, target.id, `Tipp ${coName(id)}: Kurs ${st.prices[id]} G. Im Kartenstapel noch ${rest.filter(c => c.pct > 0 || c.div).length} positive und ${rest.filter(c => c.pct < 0).length} negative Karten für diese Firma.`); }
     else if (f.k === 'offer') { ((g.market ||= { closed: false, offers: [] }).offers).push({ id: rid(3), seller: null, title: card.t, price: f.price, card: card.id, secret: null, status: 'offen', t: Date.now() }); notes.push(`Angebot im Schwarzmarkt (${f.price} D)`); }
   }
-  news(g, `🎴 ${DECK_NAMES[deckKey]}: ${card.t}${target ? ' · ' + target.name : ''} – ${card.d}${card.fx.length ? '' : ' (am Tisch umsetzen)'}${notes.length ? ' [' + notes.join('; ') + ']' : ''}`);
+  news(g, `🎴 ${DECK_NAMES[deckKey]}${card.cat ? ' (' + card.cat + ')' : ''}: ${card.t}${target ? ' · ' + target.name : ''} – ${card.d}${card.fx.length ? '' : ' (am Tisch umsetzen)'}${notes.length ? ' [' + notes.join('; ') + ']' : ''}`);
+}
+// ---- Karrierekarten: Fähigkeit der normalen Spieler (ohne Rollenfähigkeit). Pro eigener Runde darf EINE Karte gezogen werden (zufällig) ----
+const CAREER_PERM_MAX = 100; // dauerhafte Gehaltserhöhungen durch Karten insgesamt höchstens +100 G pro LOS (ENTWURF)
+const CK = {
+  once: [['Leistungsprämie', 100], ['Quartalsbonus', 150], ['Jahresendprämie', 300], ['Überstundenvergütung', 75], ['Erfolgsprämie', 200], ['Spontanbonus', 50], ['Vertriebsprämie', 250], ['Pünktlichkeitsprämie', 60], ['Weiterbildungszuschuss', 120], ['Firmenjubiläum', 180], ['Mitarbeiter des Monats', 100], ['Kundenlob', 80], ['Sonderzahlung', 140], ['Schichtprämie', 90]],
+  temp: [['Leistungszulage', 50, 2], ['Schichtzulage', 30, 4], ['Überstundenpauschale', 40, 3], ['Erfolgsbeteiligung', 75, 2], ['Sonderzulage', 100, 1], ['Hitzezulage', 20, 5], ['Weihnachtsgeld-Vorschuss', 60, 2], ['Fahrtkostenzuschuss', 25, 4], ['Gefahrenzulage', 45, 3], ['Nachtzuschlag', 35, 3], ['Teamzulage', 55, 2], ['Messezulage', 80, 1], ['Bereitschaftszulage', 30, 5], ['Wochenendzuschlag', 65, 2]],
+  perm: [['Beförderung', 25], ['Tarifanpassung', 15], ['Gehaltsverhandlung', 20], ['Lohnerhöhung', 30], ['Inflationsausgleich', 10], ['Dienstalterszulage', 15]],
+  loyal: [['Treuebonus', 150], ['Betriebstreue', 100], ['Jubiläumsgeld', 200], ['Treueprämie', 120], ['Stammkundenbonus', 80], ['Mitarbeiterbindung', 180], ['Dankeschön vom Chef', 250], ['Loyalitätsprämie', 140], ['Langjährige Zugehörigkeit', 160], ['Treue Seele', 60]],
+  delayed: [['Treuebonus nach Probezeit', 200, 2], ['Zukunftsprämie', 150, 1], ['Halteprämie', 250, 3], ['Bindungsbonus', 180, 2], ['Jubiläumsbonus', 300, 4], ['Sparplan der Firma', 120, 2], ['Betriebsrente (Vorschuss)', 220, 3], ['Abfindungsfonds', 160, 2], ['Karrieresprung-Prämie', 280, 3], ['Treueprämie Jahr 2', 100, 1]],
+  mult: [['Gehaltssprung', 50], ['Doppelte Schicht', 100], ['Bonusjahr', 25], ['Rekordquartal', 75], ['Chefs Liebling', 50], ['Triple-Bonus', 100]],
+  cur: [['Sachbezug in Dollar', 'D', 50], ['Spesenpauschale', 'D', 75], ['Trinkgeldkasse', 'D', 100], ['Nebenjob', 'D', 60], ['Casino-Gutschein', 'P', 100], ['Spielabend-Zuschuss', 'P', 150], ['Pokerrunde im Büro', 'P', 200], ['Gewinnspiel', 'P', 120]],
+};
+const CAREER = (() => { const out = [], order = ['once', 'temp', 'perm', 'loyal', 'delayed', 'mult', 'cur']; let more = true;
+  for (let i = 0; more; i++) { more = false; for (const k of order) { const c = CK[k][i]; if (!c) continue; more = true; const n = out.length + 1, id = 'k' + n;
+    if (k === 'once') out.push({ id, t: c[0], d: `Beim nächsten LOS erhältst du ${c[1]} G zusätzlich zum Gehalt.`, fx: [{ k, amt: c[1] }] });
+    if (k === 'temp') out.push({ id, t: c[0], d: `${c[2] === 1 ? 'Beim nächsten LOS' : `Für die nächsten ${c[2]} LOS`} erhältst du ${c[2] === 1 ? '' : 'jeweils '}${c[1]} G mehr Gehalt.`, fx: [{ k, amt: c[1], n: c[2] }] });
+    if (k === 'perm') out.push({ id, t: c[0], d: `Dein Gehalt steigt dauerhaft um ${c[1]} G pro LOS (durch Karten insgesamt höchstens +${CAREER_PERM_MAX} G).`, fx: [{ k, amt: c[1] }] });
+    if (k === 'loyal') out.push({ id, t: c[0], d: `Treuebonus: Du erhältst sofort ${c[1]} G von der Bank.`, fx: [{ k, amt: c[1] }] });
+    if (k === 'delayed') out.push({ id, t: c[0], d: `Treuebonus: ${c[2] === 1 ? 'Beim nächsten LOS' : `Nach ${c[2]} weiteren LOS (beim ${c[2]}. von jetzt an)`} erhältst du ${c[1]} G zusätzlich.`, fx: [{ k, amt: c[1], n: c[2] }] });
+    if (k === 'mult') out.push({ id, t: c[0], d: `Beim nächsten LOS erhältst du ${c[1]} % mehr Gehalt.`, fx: [{ k, pct: c[1] }] });
+    if (k === 'cur') out.push({ id, t: c[0], d: `Beim nächsten LOS erhältst du zusätzlich ${c[2]} ${c[1]}.`, fx: [{ k, cur: c[1], amt: c[2] }] }); } } return out; })();
+DECKS.karriere = CAREER;
+function careerState(g, pid) { return ((g.career ||= {})[pid] ||= { perm: 0, temp: [], next: [], mult: [], nextCur: [], delayed: [] }); }
+function losPay(g, pid, dry) { // Gehalt bei LOS inkl. aller Karriere-Effekte; dry = nur Vorschau, nichts verbrauchen
+  const base = ROLES[roleOf(g, pid)][1], c = dry ? JSON.parse(JSON.stringify(careerState(g, pid))) : careerState(g, pid), n = ((g.los || {})[pid] || 0) + 1; let G = base, D = 0, P = 0; const parts = [`Gehalt ${base}`];
+  if (c.perm) { G += c.perm; parts.push(`Dauerzulage ${c.perm}`); }
+  for (const x of c.temp) { G += x.amt; parts.push(`${x.title} ${x.amt}`); x.left--; } c.temp = c.temp.filter(x => x.left > 0);
+  for (const x of c.next) { G += x.amt; parts.push(`${x.title} ${x.amt}`); } c.next = [];
+  for (const m of c.mult) { const a = Math.round(base * m.pct / 100); G += a; parts.push(`${m.title} +${m.pct} % = ${a}`); } c.mult = [];
+  for (const x of c.nextCur) { if (x.cur === 'D') D += x.amt; else P += x.amt; parts.push(`${x.title} ${x.amt} ${x.cur}`); } c.nextCur = [];
+  for (const d of c.delayed) if (n >= d.atLos) { G += d.amt; parts.push(`${d.title} ${d.amt}`); } c.delayed = c.delayed.filter(d => n < d.atLos);
+  return { G, D, P, note: parts.join(' + ') };
 }
 const heldOf = (g, pid, id) => ((g.hold || {})[pid] || {})[id] || 0;
 function stocksOf(g) {
@@ -211,9 +246,11 @@ function view(g, pid) {
     stocks: g.status === 'running' ? (() => { const st = stocksOf(g); return { last: st.last, hist: st.hist.slice(-150).map(h => ({ p: COMPANIES.map(c => h.p[c[0]]), e: h.e })), companies: COMPANIES.map(([id, name, sector]) => ({ id, name, sector, base: BASE[id], price: st.prices[id], prev: st.prev[id], held: heldOf(g, pid, id), avg: heldOf(g, pid, id) ? Math.round((((g.cost || {})[pid] || {})[id] ?? heldOf(g, pid, id) * BASE[id]) / heldOf(g, pid, id)) : 0 })) }; })() : null,
     rnd: rnd(g, pid), used: usedMap(g, pid), freeArmed: !!(g.freeSell || {})[pid], secrets: (g.secrets || {})[pid] || [], news: (g.news || []).slice(-15).reverse(),
     laws: g.status === 'running' ? { library: LAWS, active: activeLaws(g), vote: g.vote ? { id: g.vote.id, lawId: g.vote.lawId, name: g.vote.lawId === 'fund' ? 'Förderprogramm' : LAWS.find(x => x.id === g.vote.lawId).name, desc: g.vote.lawId === 'fund' ? `Jeder Spieler erhält ${FUND_AMOUNT} G von der Bank.` : LAWS.find(x => x.id === g.vote.lawId).desc, voted: Object.keys(g.vote.votes).length, total: g.players.length, mine: g.vote.votes[pid] } : null } : null,
-    ex: { los: (g.los || {})[pid] || 0, dLeft: D_LIMIT - dEx(g, pid).used, dLimit: D_LIMIT }, rate: hasLaw(g, 'nied') ? 0.05 : 0.10,
-    decks: Object.entries(DECKS).map(([k, v]) => ({ key: k, name: DECK_NAMES[k], left: (g.decks || {})[k]?.length ?? v.length, total: v.length, target: TARGET_DECKS.includes(k) })), lastDraw: g.lastDraw || null, choices: (g.choices || []).filter(c => c.pid === pid),
+    ex: { casino: (() => { const o = g.players.find(p => p.role === 'casino'); return o ? { has: true, rate: CASINO_RATE, me: o.id === pid } : { has: false }; })(), los: (g.los || {})[pid] || 0, dLeft: D_LIMIT - dEx(g, pid).used, dLimit: D_LIMIT }, rate: hasLaw(g, 'nied') ? 0.05 : 0.10,
+    decks: Object.entries(DECKS).filter(([k]) => k !== 'karriere').map(([k, v]) => ({ key: k, name: DECK_NAMES[k], left: (g.decks || {})[k]?.length ?? v.length, total: v.length, target: TARGET_DECKS.includes(k) })), lastDraw: g.lastDraw || null, choices: (g.choices || []).filter(c => c.pid === pid),
     drawTargets: g.players.filter(p => drawerFor(g, p.id) === pid).map(p => p.id), canDrawEvents: pid === g.hostId,
+    salaryNext: g.status === 'running' && me ? losPay(g, pid, true) : null,
+    career: me && ['normal1', 'normal2'].includes(me.role) ? (() => { const c = careerState(g, pid); return { used: !!usedMap(g, pid).career, last: (g.lastCareer || {})[pid] || null, perm: c.perm, permMax: CAREER_PERM_MAX, temp: c.temp, next: c.next, mult: c.mult, nextCur: c.nextCur, delayed: c.delayed.map(d => ({ ...d, in: d.atLos - ((g.los || {})[pid] || 0) })), left: (g.decks || {}).karriere?.length ?? CAREER.length, total: CAREER.length }; })() : null,
     meta: { contractTypes: CONTRACT_TYPES, cats: CASE_CATS, verdicts: VERDICTS },
     contracts: (g.contracts || []).filter(c => c.parties.includes(pid)).slice(-20).reverse().map(c => ({ id: c.id, type: c.type, title: c.title, text: c.text, parties: c.parties.map(p => ({ pid: p, ok: !!c.accepted[p] })), amount: c.amount, payer: c.payer, payee: c.payee, broker: c.broker, status: c.status, ended: Object.keys(c.ended).length, myEnd: !!c.ended[pid], myOk: !!c.accepted[pid] })),
     cases: (g.cases || []).filter(c => involved(g, c, pid)).slice(-15).reverse().map(c => ({ id: c.id, no: c.no, plaintiff: c.plaintiff, defendant: c.defendant, category: c.category, desc: c.desc, amount: c.amount, status: c.status, fine: CASE_CATS[c.category], lawyers: c.lawyers, evidence: c.evidence, verdict: c.verdict, isJuror: c.jurors.includes(pid), myVote: c.votes[pid], jurors: pid === g.hostId ? c.jurors : undefined, note: c.note })),
@@ -326,13 +363,14 @@ const actions = {
     if (approverId(g, r.pid) !== me.id) throw new Err('Du darfst diese Meldung nicht bestätigen', 403);
     g.pending = g.pending.filter(x => x !== r);
     if (!b.approve) { g.log.push({ t: Date.now(), type: 'los_abgelehnt', from: null, to: r.pid, cur: 'G', amt: 0, by: me.id }); return; }
-    const sal = ROLES[g.players.find(p => p.id === r.pid).role][1];
-    g.bank.G -= sal; g.accounts[r.pid].G += sal; (g.los ||= {})[r.pid] = (g.los[r.pid] || 0) + 1;
+    const pay = losPay(g, r.pid), sal = pay.G; // Grundgehalt + Karriere-Effekte
+    g.bank.G -= sal; g.accounts[r.pid].G += sal; g.accounts[r.pid].D += pay.D; g.accounts[r.pid].P += pay.P; (g.los ||= {})[r.pid] = (g.los[r.pid] || 0) + 1;
+    if (pay.D) g.log.push({ t: Date.now(), type: 'gehalt', from: null, to: r.pid, cur: 'D', amt: pay.D, note: 'Karriere-Bonus', by: me.id }); if (pay.P) g.log.push({ t: Date.now(), type: 'gehalt', from: null, to: r.pid, cur: 'P', amt: pay.P, note: 'Karriere-Bonus', by: me.id });
     const ent = lawRec(g, 'entlast'); if (ent && !ent.paid[r.pid]) { ent.paid[r.pid] = true; bankMove(g, r.pid, 'G', 50, 'gesetz', 'Steuerentlastung'); }
     for (const l of g.loans || []) if (l.pid === r.pid && l.status === 'active' && g.los[r.pid] > l.dueLos && !l.fee) { // Verzug: 50 G (VORSCHLAG), einmal pro Kredit
       l.fee = true; g.accounts[r.pid].G -= LATE_FEE; g.bank.G += LATE_FEE; g.log.push({ t: Date.now(), type: 'verzugsgebühr', from: r.pid, to: null, cur: 'G', amt: LATE_FEE, note: 'Kredit überfällig' });
     }
-    g.log.push({ t: Date.now(), type: 'gehalt', from: null, to: r.pid, cur: 'G', amt: sal, by: me.id });
+    g.log.push({ t: Date.now(), type: 'gehalt', from: null, to: r.pid, cur: 'G', amt: sal, note: pay.note, by: me.id });
   },
   transfer(g, me, b) {
     if (g.status !== 'running') throw new Err('Spiel läuft nicht');
@@ -353,7 +391,10 @@ const actions = {
     const n = (g.los || {})[me.id] || 0; if ((from === 'P' || to === 'P') && n < 3) throw new Err(`Umtauschsperre: Pokerchips erst nach 3 LOS-Gehältern (du hast ${n})`);
     if (acc[from] < amt) throw new Err(`Nicht genug ${from}`); if (acc[to] < 0) throw new Err('Auf einem negativen Konto ist kein Umtausch möglich');
     if (from === 'D' || to === 'D') { const e = dEx(g, me.id); if (e.used + amt > D_LIMIT) throw new Err(`D-Limit pro Runde: noch ${D_LIMIT - e.used} D möglich`); e.used += amt; }
-    acc[from] -= amt; acc[to] += amt; g.log.push({ t: Date.now(), type: 'umtausch', from: me.id, to: me.id, cur: to, amt, note: `${from} → ${to}` });
+    const owner = g.players.find(p => p.role === 'casino'); let fee = 0;
+    if (from === 'P' && to !== 'P' && owner && owner.id !== me.id) fee = Math.round(amt * CASINO_RATE);
+    acc[from] -= amt; acc[to] += amt - fee; g.log.push({ t: Date.now(), type: 'umtausch', from: me.id, to: me.id, cur: to, amt: amt - fee, note: `${from} → ${to}${fee ? ` (nach ${fee} ${to} Casino-Gebühr)` : ''}` });
+    if (fee) { g.accounts[owner.id][to] += fee; g.log.push({ t: Date.now(), type: 'casino_provision', from: me.id, to: owner.id, cur: to, amt: fee, note: `5 % auf ${amt} P → ${to}` }); }
   },
   // ---- Kredite ----
   loanRequest(g, me, b) {
@@ -582,12 +623,25 @@ const actions = {
   },
   // ---- Endabrechnung ----
   // ---- Karten & Spielleiter-Werkzeuge ----
+  careerDraw(g, me) { // Karrierekarte: nur normale Spieler, höchstens eine pro eigener Runde, zufällig
+    if (!['normal1', 'normal2'].includes(me.role)) throw new Err('Karrierekarten ziehen nur normale Spieler (ohne Rollenfähigkeit)', 403); if (g.status !== 'running') throw new Err('Spiel läuft nicht');
+    useAbility(g, me, 'career'); const card = drawCard(g, 'karriere'), c = careerState(g, me.id), f = card.fx[0]; let extra = '';
+    if (f.k === 'once') c.next.push({ amt: f.amt, title: card.t });
+    if (f.k === 'temp') c.temp.push({ amt: f.amt, left: f.n, title: card.t });
+    if (f.k === 'perm') { const add = Math.max(0, Math.min(f.amt, CAREER_PERM_MAX - c.perm)); c.perm += add; extra = add < f.amt ? ` (Obergrenze erreicht: nur +${add} G)` : ''; }
+    if (f.k === 'loyal') bankMove(g, me.id, 'G', f.amt, 'treuebonus', card.t);
+    if (f.k === 'delayed') c.delayed.push({ atLos: ((g.los || {})[me.id] || 0) + f.n, amt: f.amt, title: card.t });
+    if (f.k === 'mult') c.mult.push({ pct: f.pct, title: card.t });
+    if (f.k === 'cur') c.nextCur.push({ cur: f.cur, amt: f.amt, title: card.t });
+    g.log.push({ t: Date.now(), type: 'karriere', from: null, to: me.id, cur: 'G', amt: 0, note: `${card.t}: ${card.d}${extra}` });
+    (g.lastCareer ||= {})[me.id] = { title: card.t, desc: card.d + extra, t: Date.now() }; news(g, `🎓 ${me.name} zieht eine Karrierekarte: ${card.t} – ${card.d}${extra}`);
+  },
   cardDraw(g, me, b) { // Karte wird ZUFÄLLIG gezogen und sofort angewendet – nichts wird ausgewählt
-    if (g.status !== 'running') throw new Err('Spiel läuft nicht'); const key = b.deck; if (!DECKS[key]) throw new Err('Unbekannter Stapel');
+    if (g.status !== 'running') throw new Err('Spiel läuft nicht'); const key = b.deck; if (!DECK_NAMES[key] || !DECKS[key]) throw new Err('Unbekannter Stapel');
     const needs = TARGET_DECKS.includes(key), target = needs ? g.players.find(p => p.id === b.targetId) : null; if (needs && !target) throw new Err('Bitte wähle den Spieler, für den gezogen wird');
     const drawer = needs ? drawerFor(g, target.id) : g.hostId;
     if (me.id !== drawer) throw new Err(needs && target.id === g.hostId ? 'Karten für den Spielleiter zieht der Bankdirektor (ersatzweise der Polizeichef)' : 'Nur der Spielleiter zieht Karten', 403);
-    const card = drawCard(g, key); applyCard(g, card, key, { target }); g.lastDraw = { deck: DECK_NAMES[key], title: card.t, desc: card.d, target: needs ? target.name : null, manual: !card.fx.length, t: Date.now() };
+    const card = drawCard(g, key); applyCard(g, card, key, { target }); g.lastDraw = { deck: DECK_NAMES[key] + (card.cat ? ' · ' + card.cat : ''), title: card.t, desc: card.d, target: needs ? target.name : null, manual: !card.fx.length, t: Date.now() };
   },
   cardChoose(g, me, b) { // „Freie Wahl“: der betroffene Spieler entscheidet selbst
     const c = (g.choices || []).find(x => x.id === b.choiceId && x.pid === me.id); if (!c) throw new Err('Keine offene Auswahl'); const o = c[b.pick]; if (!o) throw new Err('Bitte A oder B wählen');
