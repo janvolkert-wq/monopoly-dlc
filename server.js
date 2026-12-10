@@ -13,7 +13,8 @@ const TIERS = { 500: 550, 1000: 1100, 1500: 1650 }, LATE_FEE = 50, BONUS = 100;
 // Aktienmarkt (Kap. 9): 6 Firmen à 100 G. Ereigniskarten sind ein ENTWURF (Beispiele aus der Übergabe + wenige Ergänzungen)
 const COMPANIES = [['mt', 'NovaTech', 'Technologie', 140], ['re', 'Royal Estates', 'Immobilien', 110], ['ge', 'Global Energy', 'Energie', 90], ['ff', 'FastFood Group', 'Gastronomie', 65], ['tx', 'TransportX', 'Transport', 80], ['gs', 'Gold & Silver', 'Rohstoffe', 125]]; // 4. Wert = Startkurs (ENTWURF) = Basiswert, zu dem der Kurs langfristig zurückkehrt
 const BASE = Object.fromEntries(COMPANIES.map(c => [c[0], c[3]]));
-const clampPrice = (id, v) => Math.min(Math.round(BASE[id] * 2.5), Math.max(Math.max(10, Math.round(BASE[id] * 0.3)), Math.round(v))); // nie unter 10 G, Spanne 30 %–250 % des Basiswerts
+// Startkurse sind nur Richtwerte: JEDES Spiel würfelt seine eigenen Kurse, Schwankungsstärke und Trendphasen (siehe newMarket).
+const clampPrice = (st, id, v) => Math.min(Math.round(st.base[id] * 10), Math.max(Math.max(4, Math.round(st.base[id] * 0.08)), Math.round(v))); // Spanne: 8 % bis 1000 % des Startkurses
 const CARDS = [ // jede Firma hat Plus- UND Minus-Karten (sonst laufen Kurse unbegrenzt weg)
   { t: 'Technologie-Durchbruch', co: 'mt', pct: 20 }, { t: 'Sicherheitslücke', co: 'mt', pct: -20 },
   { t: 'Immobilienboom', co: 're', pct: 20 }, { t: 'Immobilienflaute', co: 're', pct: -15 },
@@ -22,9 +23,11 @@ const CARDS = [ // jede Firma hat Plus- UND Minus-Karten (sonst laufen Kurse unb
   { t: 'Neue Verkehrsachse', co: 'tx', pct: 15 }, { t: 'Verkehrsstreik', co: 'tx', pct: -15 },
   { t: 'Goldrausch', co: 'gs', pct: 20 }, { t: 'Rohstoffeinbruch', co: 'gs', pct: -15 },
   { t: 'Börsenpanik', all: true, pct: -10 }, { t: 'Marktoptimismus', all: true, pct: 5 }, { t: 'Konjunkturaufschwung', all: true, pct: 5 },
+  { t: 'Ruhiger Handelstag', all: true, pct: 0, calm: true }, { t: 'Ruhiger Handelstag', all: true, pct: 0, calm: true }, // Kurse stagnieren
+  { t: 'Übernahmeangebot für NovaTech', co: 'mt', pct: 35 }, { t: 'Bilanzskandal bei Royal Estates', co: 're', pct: -30 }, { t: 'Rohstoff-Superzyklus', co: 'gs', pct: 30 }, { t: 'Umweltkatastrophe bei Global Energy', co: 'ge', pct: -30 },
   { t: 'Dividende NovaTech', co: 'mt', div: 4 }, { t: 'Dividende Royal Estates', co: 're', div: 4 }, { t: 'Dividende Global Energy', co: 'ge', div: 4 },
 ];
-const REVERT = 0.06, PRICE_MAX = 300, SELL_FEE = 0.05; // nach jeder Karte: 6 % Rückweg Richtung 100 G, Obergrenze 300 G, 5 % Gewinnsteuer beim Verkauf
+const SELL_FEE = 0.30; // 30 % Gewinnsteuer beim Verkauf (nur auf den Gewinn); Gewinne zahlt ein imaginärer Markt, nicht die Bank
 const LAWS = [ // kind: 'digital' = wirkt dauerhaft automatisch · 'once' = einmalige Wirkung beim Beschluss · 'table' = Tischregel (Anzeige)
   { id: 'luxus', kind: 'table', name: 'Luxussteuer', desc: 'Tischregel: Spieler mit mindestens drei Immobilien zahlen einmalig 100 G an die Bank.' },
   { id: 'grund', kind: 'table', name: 'Grundsteuer', desc: 'Tischregel: Beim Passieren von LOS zahlt jeder 25 G je eigener Immobilie an die Bank.' },
@@ -35,7 +38,7 @@ const LAWS = [ // kind: 'digital' = wirkt dauerhaft automatisch · 'once' = einm
   { id: 'aufschlag', kind: 'table', name: 'Immobilienaufschlag', desc: 'Tischregel: Immobilienkäufe von der Bank kosten 10 % mehr.' },
   { id: 'mietbremse', kind: 'table', name: 'Mietpreisbremse', desc: 'Tischregel: Mieten sinken um 20 %.' },
   { id: 'bauboom', kind: 'table', name: 'Bauboom', desc: 'Tischregel: Ein zusätzliches Haus pro Zug ist möglich, sofern die normalen Regeln erfüllt sind.' },
-  { id: 'boerse', kind: 'digital', name: 'Börsenförderung', desc: 'Beim Aktienhandel entfällt die Gewinnsteuer (5 %).' },
+  { id: 'boerse', kind: 'digital', name: 'Börsenförderung', desc: 'Beim Aktienhandel entfällt die Gewinnsteuer (30 %).' },
   { id: 'fts', kind: 'digital', name: 'Finanztransaktionssteuer', desc: 'Bei jedem Aktienkauf und -verkauf fallen zusätzlich 5 G Gebühr an die Bank an.' },
   { id: 'invest', kind: 'digital', name: 'Investitionsförderung', desc: 'Der erste Aktienkauf jedes Spielers bringt 50 G von der Bank.' },
   { id: 'aufsicht', kind: 'digital', name: 'Börsenaufsicht', desc: 'Alle Aktiengeschäfte werden öffentlich in den Nachrichten dokumentiert.' },
@@ -77,7 +80,7 @@ const news = (g, text) => { (g.news ||= []).push({ t: Date.now(), text }); g.new
 const addSecret = (g, pid, text) => { ((g.secrets ||= {})[pid] ||= []).push({ id: rid(3), text, t: Date.now() }); };
 function prepDeck(st) { st.deck = st.deck.filter(i => i < CARDS.length); if (!st.deck.length) st.deck = shuffle(CARDS.map((_, i) => i)); return CARDS[st.deck[st.deck.length - 1]]; }
 const coName = id => COMPANIES.find(x => x[0] === id)[1];
-const describe = c => c.pct ? `${c.all ? 'Alle Aktien' : coName(c.co)} ${c.pct > 0 ? '+' : ''}${c.pct} %` : `${coName(c.co)}: ${c.div} % Dividende vom Kurs pro Aktie`;
+const describe = c => c.calm ? 'Ruhiger Handel – die Kurse bewegen sich kaum' : c.pct ? `${c.all ? 'Alle Aktien' : coName(c.co)} ${c.pct > 0 ? '+' : ''}${c.pct} %` : `${coName(c.co)}: ${c.div} % Dividende vom Kurs pro Aktie`;
 function activeLaws(g) {
   const m = g.players.find(p => p.role === 'buergermeister'), now = m ? (g.los || {})[m.id] || 0 : 0;
   return (g.laws || []).filter(l => now < l.until).map(l => ({ ...LAWS.find(x => x.id === l.id), left: l.until - now }));
@@ -94,12 +97,36 @@ function applyOnceLaw(g, id) {
 }
 const CASINO_RATE = 0.05; // 5 % Gebühr auf P → G/D an den Casino-Besitzer, keine Obergrenze
 const D_LIMIT = 1000, FTS = 5, INVEST_BONUS = 50;
+// ---- Kartenstufen (reine Statusanzeige, ändert keine Spielregel): Gold / Platin / Black nach Gesamtvermögen ----
+// Gesamtvermögen = G + D + P + Aktien + Grundstücke − Schulden (wie die Endabrechnung). Schwellen per Umgebungsvariable änderbar.
+const tierMin = (k, d) => { const v = Number(process.env[k]); return Number.isFinite(v) && v > 0 ? v : d; };
+const CARD_TIERS = [ // aufsteigend: Rang 1 = Gold, 2 = Platin, 3 = Black
+  { id: 'gold', name: 'Gold Card', min: tierMin('CARD_GOLD', 8000) },
+  { id: 'platin', name: 'Platin Card', min: tierMin('CARD_PLATIN', 12000) },
+  { id: 'black', name: 'Black Card', min: tierMin('CARD_BLACK', 20000) },
+];
+const PUBLIC_TIERS = process.env.TIERS_PUBLIC !== '0'; // true: alle sehen die Kartenstufe der anderen (nicht den Kontostand)
+const tierRank = w => CARD_TIERS.reduce((r, t, i) => w >= t.min ? i + 1 : r, 0);
+const tierOf = w => CARD_TIERS[tierRank(w) - 1] || null;
+function worthOf(g, pid, st) {
+  st ||= stocksOf(g);
+  const a = g.accounts[pid], stocks = COMPANIES.reduce((n, c) => n + heldOf(g, pid, c[0]) * st.prices[c[0]], 0), property = (g.property || {})[pid] || 0,
+    debt = (g.loans || []).filter(l => l.pid === pid && l.status === 'active').reduce((n, l) => n + l.repay, 0);
+  return { G: a.G, D: a.D, P: a.P, stocks, property, debt, total: a.G + a.D + a.P + stocks + property - debt };
+}
+function cardOf(g, pid) {
+  const w = worthOf(g, pid), r = tierRank(w.total), t = CARD_TIERS[r - 1] || null, nx = CARD_TIERS[r] || null;
+  return { worth: w, card: { tier: t ? t.id : null, rank: r, best: Math.max((g.tierBest || {})[pid] || 0, r), total: w.total, next: nx ? { id: nx.id, name: nx.name, min: nx.min, missing: Math.max(0, nx.min - w.total), from: t ? t.min : 0 } : null } };
+}
+function checkTiers(g) { // Aufstieg einmalig in den Nachrichten feiern (nur bei neuem Höchstrang)
+  if (g.status !== 'running' || !g.accounts) return;
+  const st = stocksOf(g), best = (g.tierBest ||= {});
+  for (const p of g.players) { if (!g.accounts[p.id]) continue; const r = tierRank(worthOf(g, p.id, st).total); if (r > (best[p.id] || 0)) { best[p.id] = r; news(g, `💳 ${p.name} steigt zur ${CARD_TIERS[r - 1].name} auf!`); } }
+}
 function dEx(g, pid) { const e = ((g.dEx ||= {})[pid] ||= { round: 0, used: 0 }), r = rnd(g, pid); if (e.round !== r) { e.round = r; e.used = 0; } return e; }
 function standings(g) {
   const st = stocksOf(g);
-  return g.players.map(p => { const a = g.accounts[p.id], stocks = COMPANIES.reduce((n, c) => n + heldOf(g, p.id, c[0]) * st.prices[c[0]], 0), property = (g.property || {})[p.id] || 0,
-    debt = (g.loans || []).filter(l => l.pid === p.id && l.status === 'active').reduce((n, l) => n + l.repay, 0);
-    return { pid: p.id, name: p.name, role: p.role, G: a.G, D: a.D, P: a.P, stocks, property, debt, total: a.G + a.D + a.P + stocks + property - debt }; }).sort((x, y) => y.total - x.total);
+  return g.players.map(p => ({ pid: p.id, name: p.name, role: p.role, ...worthOf(g, p.id, st) })).sort((x, y) => y.total - x.total);
 }
 function resolveVote(g) {
   const v = g.vote, yes = Object.values(v.votes).filter(Boolean).length, no = Object.values(v.votes).length - yes, passed = yes > no; // Gleichstand = abgelehnt
@@ -185,7 +212,7 @@ function applyCard(g, card, deckKey, ctx) {
     if (f.k === 'give') (f.who === 'all' ? active : [target]).forEach(p => give(f, p));
     else if (f.k === 'choice') { (g.choices ||= []).push({ id: rid(3), pid: target.id, title: card.t, a: f.a, b: f.b }); notes.push(`${target.name} muss wählen`); }
     else if (f.k === 'stock') { st.prev = { ...st.prices }; const ids = f.n === 'all' ? COMPANIES.map(c => c[0]) : shuffle(COMPANIES.map(c => c[0])).slice(0, f.n);
-      for (const id of ids) st.prices[id] = clampPrice(id, st.prices[id] * (1 + f.pct / 100)); notes.push(`${ids.map(coName).join(', ')} ${f.pct > 0 ? '+' : ''}${f.pct} %`); st.hist.push({ p: { ...st.prices }, e: `${card.t}: ${ids.map(coName).join(', ')} ${f.pct > 0 ? '+' : ''}${f.pct} %` }); st.hist = st.hist.slice(-300); }
+      for (const id of ids) st.prices[id] = clampPrice(st, id, st.prices[id] * (1 + f.pct / 100)); notes.push(`${ids.map(coName).join(', ')} ${f.pct > 0 ? '+' : ''}${f.pct} %`); st.hist.push({ p: { ...st.prices }, e: `${card.t}: ${ids.map(coName).join(', ')} ${f.pct > 0 ? '+' : ''}${f.pct} %` }); st.hist = st.hist.slice(-300); st.seq = (st.seq || 0) + 1; }
     else if (f.k === 'bank') g.bank.G += f.amt;
     else if (f.k === 'market') { const m = (g.market ||= { closed: false, offers: [] }); if (f.v === 'close') m.closed = true; if (f.v === 'open') { m.closed = false; } if (f.v === 'boom') m.boom = true; }
     else if (f.k === 'reset') { const p = g.players.find(x => x.role === f.role); if (p && g.used?.[p.id]) delete g.used[p.id][f.ability]; }
@@ -225,24 +252,52 @@ function losPay(g, pid, dry) { // Gehalt bei LOS inkl. aller Karriere-Effekte; d
   for (const d of c.delayed) if (n >= d.atLos) { G += d.amt; c.earned.shortG += d.amt; parts.push(`${d.title} ${d.amt}`); } c.delayed = c.delayed.filter(d => n < d.atLos);
   return { G, D, P, note: parts.join(' + ') };
 }
+const gauss = () => { let u = 0; while (!u) u = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * Math.random()); };
+const rr = (a, b) => a + Math.random() * (b - a), pickOne = a => a[crypto.randomInt(a.length)];
+const VOL = { mt: .09, re: .05, ge: .08, ff: .07, tx: .06, gs: .09 }; // typische Schwankung pro Ereignis je Firma (wird je Spiel zufällig skaliert)
+function makeParams(base) { // eigene Persönlichkeit jeder Aktie: Schwankung, Marktempfindlichkeit, Startphase
+  const out = {}; for (const [id] of COMPANIES) out[id] = { vol: (VOL[id] || .07) * rr(.7, 1.45), beta: rr(.3, 1.7), mode: pickOne(['bull', 'bear', 'flat', 'flat']), mag: rr(.015, .05), last: 0 }; return out;
+}
+function newMarket() { // zufällige Startkurse: 65 % bis 150 % des Richtwerts
+  const base = {}, prices = {}; for (const c of COMPANIES) base[c[0]] = prices[c[0]] = Math.max(15, Math.round(c[3] * rr(.65, 1.5)));
+  return { prices, prev: { ...prices }, base, params: makeParams(base), deck: [], last: null };
+}
+function marketTick(st, card) { // jede gezogene Aktienkarte = ein Börsenschritt: Trendphase + Zufall + Marktstimmung + Kartenwirkung + seltene Ausreißer
+  st.prev = { ...st.prices }; const calm = !!(card && card.calm), mkt = gauss() * .015 * (calm ? .3 : 1);
+  for (const [id] of COMPANIES) {
+    const P = st.params[id], ratio = st.prices[id] / st.base[id];
+    if (Math.random() < .12 || (ratio > 3 && P.mode === 'bull' && Math.random() < .3) || (ratio < .4 && P.mode === 'bear' && Math.random() < .3)) { // Phasenwechsel (überhitzte Kurse kippen eher)
+      const x = Math.random(); P.mode = ratio > 3 ? (x < .6 ? 'bear' : 'flat') : ratio < .4 ? (x < .6 ? 'bull' : 'flat') : x < .35 ? 'bull' : x < .7 ? 'bear' : 'flat'; P.mag = rr(.015, .05);
+    }
+    const trend = P.mode === 'bull' ? P.mag : P.mode === 'bear' ? -P.mag : 0, scale = (P.mode === 'flat' ? .3 : 1) * (calm ? .25 : 1);
+    let r = trend + .006 + P.vol * scale * gauss() + P.beta * mkt + .25 * P.last;
+    if (!calm && Math.random() < .05) r += (Math.random() < .5 ? -1 : 1) * rr(.12, .4); // Ausreißer: Kurssprung oder Absturz
+    if (Math.random() < .12) r *= .1; // Stillstand
+    if (card && card.pct && (card.all || card.co === id)) r += card.pct / 100; // die Karte wirkt immer zusätzlich
+    r = Math.max(-.45, Math.min(.8, r)); P.last = Math.max(-.1, Math.min(.1, r));
+    st.prices[id] = clampPrice(st, id, st.prices[id] * (1 + r));
+  }
+}
 const heldOf = (g, pid, id) => ((g.hold || {})[pid] || {})[id] || 0;
 function stocksOf(g) {
-  if (!g.stocks) { g.stocks = { prices: { ...BASE }, prev: { ...BASE }, deck: [], last: null }; g.hold ||= {}; }
+  if (!g.stocks) { g.stocks = newMarket(); g.hold ||= {}; }
+  g.stocks.base ||= { ...BASE }; g.stocks.params ||= makeParams(g.stocks.base); // ältere Spielstände
   g.stocks.hist ||= [{ p: { ...g.stocks.prices }, e: 'Börsenstart' }]; // Kursverlauf für die Statistik
   return g.stocks;
 }
 function view(g, pid) {
   const online = new Set([...(clients[g.code] || [])].map(c => c.pid));
-  const me = g.players.find(p => p.id === pid);
+  const me = g.players.find(p => p.id === pid), cd = g.status === 'running' && me && g.accounts && g.accounts[pid] ? cardOf(g, pid) : null;
   return {
+    tiers: CARD_TIERS, wealth: cd ? cd.worth : null, card: cd ? cd.card : null,
     code: g.code, name: g.name, max: g.max, status: g.status, hostId: g.hostId, me: pid, round: g.round || 0,
-    players: g.players.map(p => ({ id: p.id, name: p.name, role: p.role, bot: !!p.bot, insolvent: (g.bankrupt || []).some(x => x.pid === p.id && x.status === 'bestätigt'), online: p.bot || online.has(p.id) })),
+    players: g.players.map(p => ({ id: p.id, name: p.name, role: p.role, bot: !!p.bot, tier: PUBLIC_TIERS && g.status === 'running' && g.accounts && g.accounts[p.id] ? (tierOf(worthOf(g, p.id).total) || {}).id || null : null, insolvent: (g.bankrupt || []).some(x => x.pid === p.id && x.status === 'bestätigt'), online: p.bot || online.has(p.id) })),
     bots: pid === g.hostId ? g.players.filter(p => p.bot).map(p => ({ name: p.name, token: p.token })) : [], // nur der Spielleiter darf zwischen Testspielern wechseln
     account: g.status === 'running' && me ? g.accounts[pid] : null, // Konten nur für den Besitzer sichtbar
     pending: g.status === 'running' ? (g.pending || []).filter(r => r.pid === pid || approverId(g, r.pid) === pid).map(r => ({ id: r.id, pid: r.pid, canApprove: approverId(g, r.pid) === pid })) : [],
     los: (g.los || {})[pid] || 0,
     loans: (g.loans || []).filter(l => l.pid === pid || approverId(g, l.pid) === pid).map(l => ({ id: l.id, pid: l.pid, principal: l.principal, repay: l.repay, status: l.status, canDecide: l.status === 'requested' && approverId(g, l.pid) === pid, deferred: !!l.deferred, canDefer: l.status === 'active' && !l.deferred && approverId(g, l.pid) === pid, dueIn: l.status === 'active' ? l.dueLos - ((g.los || {})[l.pid] || 0) : null })),
-    stocks: g.status === 'running' ? (() => { const st = stocksOf(g); return { last: st.last, hist: st.hist.slice(-150).map(h => ({ p: COMPANIES.map(c => h.p[c[0]]), e: h.e })), companies: COMPANIES.map(([id, name, sector]) => ({ id, name, sector, base: BASE[id], price: st.prices[id], prev: st.prev[id], held: heldOf(g, pid, id), avg: heldOf(g, pid, id) ? Math.round((((g.cost || {})[pid] || {})[id] ?? heldOf(g, pid, id) * BASE[id]) / heldOf(g, pid, id)) : 0 })) }; })() : null,
+    stocks: g.status === 'running' ? (() => { const st = stocksOf(g); return { last: st.last, seq: st.seq || 0, tax: SELL_FEE, hist: st.hist.slice(-150).map(h => ({ p: COMPANIES.map(c => h.p[c[0]]), e: h.e })), companies: COMPANIES.map(([id, name, sector]) => ({ id, name, sector, base: st.base[id], price: st.prices[id], prev: st.prev[id], held: heldOf(g, pid, id), avg: heldOf(g, pid, id) ? Math.round((((g.cost || {})[pid] || {})[id] ?? heldOf(g, pid, id) * st.base[id]) / heldOf(g, pid, id)) : 0 })) }; })() : null,
     rnd: rnd(g, pid), used: usedMap(g, pid), freeArmed: !!(g.freeSell || {})[pid], secrets: (g.secrets || {})[pid] || [], news: (g.news || []).slice(-15).reverse(),
     laws: g.status === 'running' ? { library: LAWS, active: activeLaws(g), vote: g.vote ? { id: g.vote.id, lawId: g.vote.lawId, name: g.vote.lawId === 'fund' ? 'Förderprogramm' : LAWS.find(x => x.id === g.vote.lawId).name, desc: g.vote.lawId === 'fund' ? `Jeder Spieler erhält ${FUND_AMOUNT} G von der Bank.` : LAWS.find(x => x.id === g.vote.lawId).desc, voted: Object.keys(g.vote.votes).length, total: g.players.length, mine: g.vote.votes[pid] } : null } : null,
     ex: { casino: (() => { const o = g.players.find(p => p.role === 'casino'); return o ? { has: true, rate: CASINO_RATE, me: o.id === pid } : { has: false }; })(), los: (g.los || {})[pid] || 0, dLeft: D_LIMIT - dEx(g, pid).used, dLimit: D_LIMIT }, rate: hasLaw(g, 'nied') ? 0.05 : 0.10,
@@ -263,7 +318,7 @@ function view(g, pid) {
     roles: Object.fromEntries(Object.entries(ROLES).map(([k, v]) => [k, { name: v[0], salary: v[1] }])),
   };
 }
-function broadcast(g) { for (const c of clients[g.code] || []) c.res.write(`data: ${JSON.stringify(view(g, c.pid))}\n\n`); save(); }
+function broadcast(g) { checkTiers(g); for (const c of clients[g.code] || []) c.res.write(`data: ${JSON.stringify(view(g, c.pid))}\n\n`); save(); }
 
 class Err extends Error { constructor(m, s = 400) { super(m); this.status = s; } }
 const clean = s => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, 20);
@@ -289,7 +344,7 @@ function trade(g, me, b, buy) {
   const st = stocksOf(g), co = COMPANIES.find(c => c[0] === b.co), q = Number(b.qty);
   if (!co) throw new Err('Unbekanntes Unternehmen'); if (!Number.isInteger(q) || q < 1 || q > 1000) throw new Err('Ungültige Stückzahl');
   const id = co[0], h = ((g.hold ||= {})[me.id] ||= {}), cb = ((g.cost ||= {})[me.id] ||= {}), price = st.prices[id], total = price * q, acc = g.accounts[me.id], free = (g.freeSell ||= {})[me.id], fts = !free && hasLaw(g, 'fts') ? FTS : 0;
-  if (cb[id] == null) cb[id] = (h[id] || 0) * BASE[id]; // Einstandswert (ältere Bestände: Basiswert)
+  if (cb[id] == null) cb[id] = (h[id] || 0) * st.base[id]; // Einstandswert (ältere Bestände: Startkurs)
   const logFts = () => fts && g.log.push({ t: Date.now(), type: 'transaktionssteuer', from: me.id, to: null, cur: 'G', amt: fts, note: 'Finanztransaktionssteuer' });
   if (buy) { if (acc.G < total + fts) throw new Err('Nicht genug G'); if (free) delete g.freeSell[me.id]; acc.G -= total + fts; g.bank.G += total + fts; h[id] = (h[id] || 0) + q; cb[id] += total;
     g.log.push({ t: Date.now(), type: 'aktienkauf', from: me.id, to: null, cur: 'G', amt: total, note: `${q} × ${co[1]} à ${price} G` }); logFts();
@@ -297,8 +352,8 @@ function trade(g, me, b, buy) {
     if (hasLaw(g, 'aufsicht')) news(g, `📋 Börsenaufsicht: ${me.name} kauft ${q} × ${co[1]} à ${price} G`); return; }
   const held = h[id] || 0; if (held < q) throw new Err('So viele Aktien besitzt du nicht'); if (free) delete g.freeSell[me.id];
   const basis = Math.round(cb[id] * q / held), profit = total - basis, rate = free ? 0 : sellRate(g), fee = profit > 0 ? Math.round(profit * rate) : 0;
-  h[id] -= q; cb[id] = h[id] ? cb[id] - basis : 0; acc.G += total - fee - fts; g.bank.G -= total - fts; parkOf(g).G += fee;
-  g.log.push({ t: Date.now(), type: 'aktienverkauf', from: null, to: me.id, cur: 'G', amt: total - fee, note: `${q} × ${co[1]} à ${price} G (Gewinn ${profit} G)${free ? ' · gebührenfrei' : ''}` }); logFts();
+  h[id] -= q; cb[id] = h[id] ? cb[id] - basis : 0; acc.G += total - fee - fts; g.bank.G -= Math.min(total, basis) - fts; parkOf(g).G += fee; // die Bank zahlt höchstens den Einstand zurück – ein Gewinn kommt aus dem imaginären Markt
+  g.log.push({ t: Date.now(), type: 'aktienverkauf', from: null, to: me.id, cur: 'G', amt: total - fee, note: `${q} × ${co[1]} à ${price} G (${profit >= 0 ? 'Gewinn' : 'Verlust'} ${Math.abs(profit)} G)${free ? ' · gebührenfrei' : ''}` }); logFts();
   if (fee) g.log.push({ t: Date.now(), type: 'aktiengebühr', from: me.id, to: null, cur: 'G', amt: fee, note: `${Math.round(rate * 100)} % Gewinn → Frei Parken` });
   if (hasLaw(g, 'aufsicht')) news(g, `📋 Börsenaufsicht: ${me.name} verkauft ${q} × ${co[1]} à ${price} G`);
 }
@@ -427,14 +482,14 @@ const actions = {
     if (me.id !== g.hostId) throw new Err('Nur der Spielleiter', 403);
     if (g.status !== 'running') throw new Err('Spiel läuft nicht');
     const st = stocksOf(g); prepDeck(st);
-    const c = CARDS[st.deck.pop()], cos = c.all ? COMPANIES.map(x => x[0]) : [c.co]; st.prev = { ...st.prices }; let desc = '';
-    if (c.pct) { for (const id of cos) st.prices[id] = clampPrice(id, st.prices[id] * (1 + c.pct / 100)); desc = `${c.all ? 'Alle Aktien' : COMPANIES.find(x => x[0] === c.co)[1]} ${c.pct > 0 ? '+' : ''}${c.pct} %`; }
-    if (c.div) {
-      let paid = 0; for (const [pid, h] of Object.entries(g.hold || {})) { const n = h[c.co] || 0; if (n && g.accounts[pid]) { const per = Math.max(1, Math.round(st.prices[c.co] * c.div / 100)), a = n * per; g.accounts[pid].G += a; g.bank.G -= a; paid += a; g.log.push({ t: Date.now(), type: 'dividende', from: null, to: pid, cur: 'G', amt: a, note: `${n} × ${per} G` }); } }
-      desc = `${COMPANIES.find(x => x[0] === c.co)[1]}: ${c.div} % vom Kurs = ${Math.max(1, Math.round(st.prices[c.co] * c.div / 100))} G pro Aktie (insgesamt ${paid} G ausgezahlt)`;
+    const c = CARDS[st.deck.pop()]; marketTick(st, c); let extra = '';
+    if (c.div) { // Dividenden kommen aus dem imaginären Markt, nicht aus der Bankreserve
+      let paid = 0; for (const [pid, h] of Object.entries(g.hold || {})) { const n = h[c.co] || 0; if (n && g.accounts[pid]) { const per = Math.max(1, Math.round(st.prices[c.co] * c.div / 100)), a = n * per; g.accounts[pid].G += a; paid += a; g.log.push({ t: Date.now(), type: 'dividende', from: null, to: pid, cur: 'G', amt: a, note: `${n} × ${per} G` }); } }
+      extra = ` = ${Math.max(1, Math.round(st.prices[c.co] * c.div / 100))} G pro Aktie (insgesamt ${paid} G ausgezahlt)`;
     }
-    for (const id of Object.keys(st.prices)) st.prices[id] = clampPrice(id, st.prices[id] + Math.round((BASE[id] - st.prices[id]) * REVERT));
-    st.last = { title: c.t, desc, t: Date.now() }; st.hist.push({ p: { ...st.prices }, e: `${c.t} – ${desc}` }); st.hist = st.hist.slice(-300);
+    const mv = COMPANIES.map(x => ({ n: x[1], p: st.prev[x[0]] ? (st.prices[x[0]] / st.prev[x[0]] - 1) * 100 : 0 })).sort((x, y) => Math.abs(y.p) - Math.abs(x.p)).slice(0, 3);
+    const moved = mv.map(m => `${m.n} ${m.p >= 0 ? '+' : '−'}${Math.abs(m.p).toFixed(1).replace('.', ',')} %`).join(', '), desc = `${describe(c)}${extra}. Größte Bewegungen: ${moved}`;
+    st.last = { title: c.t, desc, t: Date.now() }; st.hist.push({ p: { ...st.prices }, e: `${c.t} – ${describe(c)}` }); st.hist = st.hist.slice(-300); st.seq = (st.seq || 0) + 1;
   },
   // ---- Kredit-Zahlungsaufschub ----
   loanDeferral(g, me, b) {
