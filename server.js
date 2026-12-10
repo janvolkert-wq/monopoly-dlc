@@ -195,7 +195,6 @@ function applyCard(g, card, deckKey, ctx) {
   news(g, `🎴 ${DECK_NAMES[deckKey]}${card.cat ? ' (' + card.cat + ')' : ''}: ${card.t}${target ? ' · ' + target.name : ''} – ${card.d}${card.fx.length ? '' : ' (am Tisch umsetzen)'}${notes.length ? ' [' + notes.join('; ') + ']' : ''}`);
 }
 // ---- Karrierekarten: Fähigkeit der normalen Spieler (ohne Rollenfähigkeit). Pro eigener Runde darf EINE Karte gezogen werden (zufällig) ----
-const CAREER_PERM_MAX = 100; // dauerhafte Gehaltserhöhungen durch Karten insgesamt höchstens +100 G pro LOS (ENTWURF)
 const CK = {
   once: [['Leistungsprämie', 100], ['Quartalsbonus', 150], ['Jahresendprämie', 300], ['Überstundenvergütung', 75], ['Erfolgsprämie', 200], ['Spontanbonus', 50], ['Vertriebsprämie', 250], ['Pünktlichkeitsprämie', 60], ['Weiterbildungszuschuss', 120], ['Firmenjubiläum', 180], ['Mitarbeiter des Monats', 100], ['Kundenlob', 80], ['Sonderzahlung', 140], ['Schichtprämie', 90]],
   temp: [['Leistungszulage', 50, 2], ['Schichtzulage', 30, 4], ['Überstundenpauschale', 40, 3], ['Erfolgsbeteiligung', 75, 2], ['Sonderzulage', 100, 1], ['Hitzezulage', 20, 5], ['Weihnachtsgeld-Vorschuss', 60, 2], ['Fahrtkostenzuschuss', 25, 4], ['Gefahrenzulage', 45, 3], ['Nachtzuschlag', 35, 3], ['Teamzulage', 55, 2], ['Messezulage', 80, 1], ['Bereitschaftszulage', 30, 5], ['Wochenendzuschlag', 65, 2]],
@@ -209,21 +208,21 @@ const CAREER = (() => { const out = [], order = ['once', 'temp', 'perm', 'loyal'
   for (let i = 0; more; i++) { more = false; for (const k of order) { const c = CK[k][i]; if (!c) continue; more = true; const n = out.length + 1, id = 'k' + n;
     if (k === 'once') out.push({ id, t: c[0], d: `Beim nächsten LOS erhältst du ${c[1]} G zusätzlich zum Gehalt.`, fx: [{ k, amt: c[1] }] });
     if (k === 'temp') out.push({ id, t: c[0], d: `${c[2] === 1 ? 'Beim nächsten LOS' : `Für die nächsten ${c[2]} LOS`} erhältst du ${c[2] === 1 ? '' : 'jeweils '}${c[1]} G mehr Gehalt.`, fx: [{ k, amt: c[1], n: c[2] }] });
-    if (k === 'perm') out.push({ id, t: c[0], d: `Dein Gehalt steigt dauerhaft um ${c[1]} G pro LOS (durch Karten insgesamt höchstens +${CAREER_PERM_MAX} G).`, fx: [{ k, amt: c[1] }] });
+    if (k === 'perm') out.push({ id, t: c[0], d: `Dein Gehalt steigt dauerhaft um ${c[1]} G pro LOS.`, fx: [{ k, amt: c[1] }] });
     if (k === 'loyal') out.push({ id, t: c[0], d: `Treuebonus: Du erhältst sofort ${c[1]} G von der Bank.`, fx: [{ k, amt: c[1] }] });
     if (k === 'delayed') out.push({ id, t: c[0], d: `Treuebonus: ${c[2] === 1 ? 'Beim nächsten LOS' : `Nach ${c[2]} weiteren LOS (beim ${c[2]}. von jetzt an)`} erhältst du ${c[1]} G zusätzlich.`, fx: [{ k, amt: c[1], n: c[2] }] });
     if (k === 'mult') out.push({ id, t: c[0], d: `Beim nächsten LOS erhältst du ${c[1]} % mehr Gehalt.`, fx: [{ k, pct: c[1] }] });
     if (k === 'cur') out.push({ id, t: c[0], d: `Beim nächsten LOS erhältst du zusätzlich ${c[2]} ${c[1]}.`, fx: [{ k, cur: c[1], amt: c[2] }] }); } } return out; })();
 DECKS.karriere = CAREER;
-function careerState(g, pid) { return ((g.career ||= {})[pid] ||= { perm: 0, temp: [], next: [], mult: [], nextCur: [], delayed: [] }); }
+function careerState(g, pid) { const c = ((g.career ||= {})[pid] ||= { perm: 0, temp: [], next: [], mult: [], nextCur: [], delayed: [] }); c.earned ||= { shortG: 0, shortD: 0, shortP: 0, longG: 0 }; return c; }
 function losPay(g, pid, dry) { // Gehalt bei LOS inkl. aller Karriere-Effekte; dry = nur Vorschau, nichts verbrauchen
   const base = ROLES[roleOf(g, pid)][1], c = dry ? JSON.parse(JSON.stringify(careerState(g, pid))) : careerState(g, pid), n = ((g.los || {})[pid] || 0) + 1; let G = base, D = 0, P = 0; const parts = [`Gehalt ${base}`];
-  if (c.perm) { G += c.perm; parts.push(`Dauerzulage ${c.perm}`); }
-  for (const x of c.temp) { G += x.amt; parts.push(`${x.title} ${x.amt}`); x.left--; } c.temp = c.temp.filter(x => x.left > 0);
-  for (const x of c.next) { G += x.amt; parts.push(`${x.title} ${x.amt}`); } c.next = [];
-  for (const m of c.mult) { const a = Math.round(base * m.pct / 100); G += a; parts.push(`${m.title} +${m.pct} % = ${a}`); } c.mult = [];
-  for (const x of c.nextCur) { if (x.cur === 'D') D += x.amt; else P += x.amt; parts.push(`${x.title} ${x.amt} ${x.cur}`); } c.nextCur = [];
-  for (const d of c.delayed) if (n >= d.atLos) { G += d.amt; parts.push(`${d.title} ${d.amt}`); } c.delayed = c.delayed.filter(d => n < d.atLos);
+  if (c.perm) { G += c.perm; c.earned.longG += c.perm; parts.push(`Dauerzulage ${c.perm}`); }
+  for (const x of c.temp) { G += x.amt; c.earned.shortG += x.amt; parts.push(`${x.title} ${x.amt}`); x.left--; } c.temp = c.temp.filter(x => x.left > 0);
+  for (const x of c.next) { G += x.amt; c.earned.shortG += x.amt; parts.push(`${x.title} ${x.amt}`); } c.next = [];
+  for (const m of c.mult) { const a = Math.round(base * m.pct / 100); G += a; c.earned.shortG += a; parts.push(`${m.title} +${m.pct} % = ${a}`); } c.mult = [];
+  for (const x of c.nextCur) { if (x.cur === 'D') { D += x.amt; c.earned.shortD += x.amt; } else { P += x.amt; c.earned.shortP += x.amt; } parts.push(`${x.title} ${x.amt} ${x.cur}`); } c.nextCur = [];
+  for (const d of c.delayed) if (n >= d.atLos) { G += d.amt; c.earned.shortG += d.amt; parts.push(`${d.title} ${d.amt}`); } c.delayed = c.delayed.filter(d => n < d.atLos);
   return { G, D, P, note: parts.join(' + ') };
 }
 const heldOf = (g, pid, id) => ((g.hold || {})[pid] || {})[id] || 0;
@@ -250,7 +249,7 @@ function view(g, pid) {
     decks: Object.entries(DECKS).filter(([k]) => k !== 'karriere').map(([k, v]) => ({ key: k, name: DECK_NAMES[k], left: (g.decks || {})[k]?.length ?? v.length, total: v.length, target: TARGET_DECKS.includes(k) })), lastDraw: g.lastDraw || null, choices: (g.choices || []).filter(c => c.pid === pid),
     drawTargets: g.players.filter(p => drawerFor(g, p.id) === pid).map(p => p.id), canDrawEvents: pid === g.hostId,
     salaryNext: g.status === 'running' && me ? losPay(g, pid, true) : null,
-    career: me && ['normal1', 'normal2'].includes(me.role) ? (() => { const c = careerState(g, pid); return { used: !!usedMap(g, pid).career, last: (g.lastCareer || {})[pid] || null, perm: c.perm, permMax: CAREER_PERM_MAX, temp: c.temp, next: c.next, mult: c.mult, nextCur: c.nextCur, delayed: c.delayed.map(d => ({ ...d, in: d.atLos - ((g.los || {})[pid] || 0) })), left: (g.decks || {}).karriere?.length ?? CAREER.length, total: CAREER.length }; })() : null,
+    career: me && ['normal1', 'normal2'].includes(me.role) ? (() => { const c = careerState(g, pid), base = ROLES[me.role][1]; return { done: !!g.careerDone, earned: c.earned, base, finalSalary: base + c.perm, used: !!usedMap(g, pid).career, last: (g.lastCareer || {})[pid] || null, perm: c.perm, temp: c.temp, next: c.next, mult: c.mult, nextCur: c.nextCur, delayed: c.delayed.map(d => ({ ...d, in: d.atLos - ((g.los || {})[pid] || 0) })), left: (g.decks || {}).karriere?.length ?? CAREER.length, total: CAREER.length }; })() : null,
     meta: { contractTypes: CONTRACT_TYPES, cats: CASE_CATS, verdicts: VERDICTS },
     contracts: (g.contracts || []).filter(c => c.parties.includes(pid)).slice(-20).reverse().map(c => ({ id: c.id, type: c.type, title: c.title, text: c.text, parties: c.parties.map(p => ({ pid: p, ok: !!c.accepted[p] })), amount: c.amount, payer: c.payer, payee: c.payee, broker: c.broker, status: c.status, ended: Object.keys(c.ended).length, myEnd: !!c.ended[pid], myOk: !!c.accepted[pid] })),
     cases: (g.cases || []).filter(c => involved(g, c, pid)).slice(-15).reverse().map(c => ({ id: c.id, no: c.no, plaintiff: c.plaintiff, defendant: c.defendant, category: c.category, desc: c.desc, amount: c.amount, status: c.status, fine: CASE_CATS[c.category], lawyers: c.lawyers, evidence: c.evidence, verdict: c.verdict, isJuror: c.jurors.includes(pid), myVote: c.votes[pid], jurors: pid === g.hostId ? c.jurors : undefined, note: c.note })),
@@ -625,16 +624,17 @@ const actions = {
   // ---- Karten & Spielleiter-Werkzeuge ----
   careerDraw(g, me) { // Karrierekarte: nur normale Spieler, höchstens eine pro eigener Runde, zufällig
     if (!['normal1', 'normal2'].includes(me.role)) throw new Err('Karrierekarten ziehen nur normale Spieler (ohne Rollenfähigkeit)', 403); if (g.status !== 'running') throw new Err('Spiel läuft nicht');
-    useAbility(g, me, 'career'); const card = drawCard(g, 'karriere'), c = careerState(g, me.id), f = card.fx[0]; let extra = '';
+    if (g.careerDone) throw new Err('Alle Karrierekarten sind gezogen – die Karriere ist beendet'); useAbility(g, me, 'career'); const card = drawCard(g, 'karriere'), c = careerState(g, me.id), f = card.fx[0]; let extra = '';
     if (f.k === 'once') c.next.push({ amt: f.amt, title: card.t });
     if (f.k === 'temp') c.temp.push({ amt: f.amt, left: f.n, title: card.t });
-    if (f.k === 'perm') { const add = Math.max(0, Math.min(f.amt, CAREER_PERM_MAX - c.perm)); c.perm += add; extra = add < f.amt ? ` (Obergrenze erreicht: nur +${add} G)` : ''; }
-    if (f.k === 'loyal') bankMove(g, me.id, 'G', f.amt, 'treuebonus', card.t);
+    if (f.k === 'perm') c.perm += f.amt;
+    if (f.k === 'loyal') { bankMove(g, me.id, 'G', f.amt, 'treuebonus', card.t); c.earned.shortG += f.amt; }
     if (f.k === 'delayed') c.delayed.push({ atLos: ((g.los || {})[me.id] || 0) + f.n, amt: f.amt, title: card.t });
     if (f.k === 'mult') c.mult.push({ pct: f.pct, title: card.t });
     if (f.k === 'cur') c.nextCur.push({ cur: f.cur, amt: f.amt, title: card.t });
     g.log.push({ t: Date.now(), type: 'karriere', from: null, to: me.id, cur: 'G', amt: 0, note: `${card.t}: ${card.d}${extra}` });
     (g.lastCareer ||= {})[me.id] = { title: card.t, desc: card.d + extra, t: Date.now() }; news(g, `🎓 ${me.name} zieht eine Karrierekarte: ${card.t} – ${card.d}${extra}`);
+    if (!g.decks.karriere.length) { g.careerDone = true; news(g, '🏁 Karriere Ende: Alle Karrierekarten sind gezogen. Die Bilanz steht im Karriere-Tab.'); }
   },
   cardDraw(g, me, b) { // Karte wird ZUFÄLLIG gezogen und sofort angewendet – nichts wird ausgewählt
     if (g.status !== 'running') throw new Err('Spiel läuft nicht'); const key = b.deck; if (!DECK_NAMES[key] || !DECKS[key]) throw new Err('Unbekannter Stapel');
