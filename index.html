@@ -635,7 +635,7 @@ function game() {
   const cdec = st.casinoReq.filter(x => x.canDecide);
   const badge = { karriere: st.career && !st.career.used && !st.career.done ? 1 : 0, konto: st.choices.length, bank: st.casinoReq.filter(x => x.canDecide).length + st.pending.filter(x => x.canApprove).length + st.payouts.filter(x => x.canDecide).length + st.loans.filter(x => x.canDecide).length, politik: lw.vote && lw.vote.mine === undefined ? 1 : 0, handel: st.contracts.filter(c => c.status === 'offen' && !c.myOk).length, recht: st.cases.filter(c => (c.status === 'eingereicht' && st.me === st.hostId) || (c.status === 'entscheidung' && st.me === st.hostId) || (c.status === 'jury' && c.isJuror && !c.myVote) || c.lawyers.some(l => l.pid === st.me && !l.accepted)).length };
   if (!secs[S.tab]) S.tab = 'konto';
-  [['konto', '💳 Konto'], ['bank', '🏦 Bank'], ['aktien', '📈 Aktien'], ['politik', '🏛️ Politik'], ['handel', '📄 Handel'], ['recht', '⚖️ Recht'], ['spiel', '👥 Spiel']].concat(secs.karriere ? [['karriere', '🎓 Karriere']] : []).concat(secs.casino ? [['casino', '🎰 Casino']] : []).concat(secs.karten ? [['karten', '🎴 Karten']] : []).forEach(([k, t]) => bar.append(el('button', { class: k === S.tab ? '' : 'sec', onclick: () => { S.tab = k; render(); } }, t + (badge[k] ? ` ●${badge[k]}` : ''))));
+  [['konto', '💳 Konto'], ['bank', '🏦 Bank'], ['aktien', '📈 Aktien'], ['politik', '🏛️ Politik'], ['handel', '📄 Handel'], ['recht', '⚖️ Recht'], ['spiel', '👥 Spiel']].concat(secs.karriere ? [['karriere', '🎓 Karriere']] : []).concat(secs.casino ? [['casino', '🎰 Casino']] : []).concat(secs.karten ? [['karten', '🎴 Karten']] : []).forEach(([k, t]) => bar.append(el('button', { class: k === S.tab ? '' : 'sec', onclick: () => { S.tab = k; S.top = true; render(); } }, t + (badge[k] ? ` ●${badge[k]}` : ''))));
   root.append(secs[S.tab]);
 }
 
@@ -649,9 +649,13 @@ function ended() {
 }
 
 function render() {
+  const bar0 = document.querySelector('.sticky .tabs'), chips0 = document.querySelector('.chips'), tx = bar0 ? bar0.scrollLeft : 0, cx = chips0 ? chips0.scrollLeft : 0, y = window.scrollY, top = S.top; S.top = false; // Scrollpositionen merken
   $('#app').innerHTML = '';
   if (!S.code || !S.st) return S.code ? $('#app').append(el('div', { class: 'card' }, 'Verbinde …')) : home();
   S.st.status === 'lobby' ? lobby() : S.st.status === 'ended' ? ended() : game();
+  const bar = document.querySelector('.sticky .tabs'), chips = document.querySelector('.chips'); if (bar) bar.scrollLeft = tx; if (chips && !top) chips.scrollLeft = cx;
+  if (bar) { const act = bar.querySelector('button:not(.sec)'); if (act) { const l = act.offsetLeft, r = l + act.offsetWidth; if (l < bar.scrollLeft || r > bar.scrollLeft + bar.clientWidth) bar.scrollLeft = Math.max(0, l - 12); } } // aktiven Reiter sichtbar halten
+  if (y && !top) window.scrollTo(0, y);
 }
 document.addEventListener('focusout', () => setTimeout(() => { if (S.dirty && !/^(INPUT|SELECT)$/.test(document.activeElement.tagName)) { S.dirty = false; render(); } }, 100));
 (function init() {
