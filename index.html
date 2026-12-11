@@ -36,6 +36,18 @@ input[type=checkbox]{width:22px;height:22px;flex:0 0 auto;padding:0;accent-color
 .pl{padding:10px 0;border-top:1px solid var(--bd)}.pl:first-child{border:0}.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#556;margin-right:6px}.dot.on{background:#35d391;box-shadow:0 0 8px #35d391}
 .tag{font-size:.72rem;background:rgba(224,187,106,.18);color:#f0d283;border:1px solid rgba(224,187,106,.35);border-radius:99px;padding:1px 9px;margin-left:6px;font-weight:700}
 .tabs{display:flex;gap:6px;overflow-x:auto;margin:0;padding:2px 0 8px;scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}.tabs button{margin:0;flex:0 0 auto;padding:9px 13px;font-size:14px;border-radius:99px}
+.slot{background:linear-gradient(160deg,#1b0b2e,#0b1226);border:1px solid #b58cff;border-radius:18px;padding:14px;text-align:center;box-shadow:0 0 30px rgba(181,140,255,.25)}
+.slot h2{background:linear-gradient(90deg,#ffe9a0,#ff8fa3,#b58cff);-webkit-background-clip:text;background-clip:text;color:transparent;font-size:1.5rem;margin:0}
+.reels{display:flex;gap:6px;justify-content:center;margin:12px 0}
+.reel{width:56px;height:70px;border-radius:12px;background:#0a0716;border:2px solid #3b2a63;display:flex;align-items:center;justify-content:center;font-size:2rem;overflow:hidden}
+.reel.spin{animation:rblur .12s linear infinite;border-color:#b58cff}.reel.stop{animation:rstop .35s ease-out}
+.reel.hit{border-color:#ffd24a;box-shadow:0 0 18px #ffd24a,inset 0 0 12px rgba(255,210,74,.4);background:#2a1d05}
+@keyframes rblur{0%{transform:translateY(-6px)}50%{transform:translateY(6px)}100%{transform:translateY(-6px)}}
+@keyframes rstop{0%{transform:translateY(-30px);opacity:.3}60%{transform:translateY(5px)}100%{transform:none;opacity:1}}
+.bigwin{font-size:2rem;font-weight:900;letter-spacing:.04em;background:linear-gradient(90deg,#ffd24a,#ff4d6d,#ffd24a);-webkit-background-clip:text;background-clip:text;color:transparent;animation:pulse .5s ease-in-out infinite alternate}
+@keyframes pulse{from{transform:scale(1)}to{transform:scale(1.12)}}
+.shake{animation:shk .4s linear 4}@keyframes shk{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px) rotate(-1deg)}75%{transform:translateX(6px) rotate(1deg)}}
+.pt{display:grid;grid-template-columns:1fr auto;gap:2px 12px;font-size:.85rem;margin-top:8px;text-align:left}
 .news{padding:8px 0;border-top:1px solid var(--bd);font-size:.9rem}
 .up{color:#35d391;font-weight:700}.dn{color:#ff5d6e;font-weight:700}.neg{color:#ff8f9b}
 .sticky{position:sticky;top:0;z-index:20;background:rgba(7,10,18,.8);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);margin:0 -16px 6px;padding:8px 16px 2px;border-bottom:1px solid var(--bd)}
@@ -210,7 +222,7 @@ function chartEl(vals, notes, o = {}) {
   wrap.addEventListener('pointerleave', ev => { if (ev.pointerType === 'mouse') hide(); }); wrap.addEventListener('pointerup', ev => { if (ev.pointerType !== 'mouse') hideT = setTimeout(hide, 2500); }); wrap.addEventListener('pointercancel', hide);
   return wrap;
 }
-const SCOL = ['#7aa8ff', '#e0bb6a', '#35d391', '#ff8fa3', '#b58cff', '#5fd3e8'];
+const SCOL = ['#7aa8ff', '#e0bb6a', '#35d391', '#ff8fa3', '#b58cff', '#5fd3e8', '#ff9f43', '#e86bff'];
 function stocksView(st, a) {
   const K = st.stocks, co = K.companies, H = K.hist, pct = (x, y) => y ? (x / y - 1) * 100 : 0, G = st.account.G;
   if (!co.some(c => c.id === S.sel)) S.sel = co[0].id; if (!S.range) S.range = 'all';
@@ -228,7 +240,7 @@ function stocksView(st, a) {
     row.append(el('button', { class: 'sc' + (x.id === c.id ? ' on' : ''), onclick: () => { S.sel = x.id; render(); } }, el('div', { class: 'sc-n' }, x.name), el('div', { class: 'sc-p' }, x.price + ' G'), el('div', { class: d > 0 ? 'up' : d < 0 ? 'dn' : 'mu' }, d ? fmtPct(d) : '±0 %'), chartEl(H.slice(-12).map(h => h.p[i]), [], { small: true, w: 120, h: 34, col: d >= 0 ? '#35d391' : '#ff5d6e' }), x.held ? el('div', { class: 'sc-h' }, `Depot: ${x.held} Stk.`) : '')); });
   a.append(row);
   const rn = S.range === 'all' ? H.length : S.range, sl = H.slice(-rn), vals = sl.map(h => h.p[ci]), all = H.map(h => h.p[ci]), d = c.price - c.prev, dp = pct(c.price, c.prev), vb = pct(c.price, c.base), avgP = Math.round(all.reduce((x, y) => x + y, 0) / all.length);
-  const dc = el('div', { class: 'card' }, el('div', { class: 'row', style: 'align-items:flex-start' }, el('div', {}, el('span', { class: 'tag', style: 'margin:0' }, c.sector), el('h2', { style: 'font-size:1.3rem;margin:8px 0 0' }, c.name)),
+  const dc = el('div', { class: 'card' }, el('div', { class: 'row', style: 'align-items:flex-start' }, el('div', {}, el('span', { class: 'tag', style: 'margin:0' }, c.sector === 'Startup' ? '⚠ Startup · hohes Risiko' : c.sector), el('h2', { style: 'font-size:1.3rem;margin:8px 0 0' }, c.name)),
     el('div', { style: 'text-align:right;flex:0 0 auto' }, el('div', { class: 'pbig' }, c.price + ' G'), el('div', { class: d > 0 ? 'up' : d < 0 ? 'dn' : 'mu' }, d ? `${d > 0 ? '▲' : '▼'} ${Math.abs(d)} G · ${fmtPct(dp)}` : 'unverändert'))));
   dc.append(el('div', { class: 'pills' }, [['all', 'Alle'], [20, '20'], [10, '10']].map(([k, t]) => el('button', { class: 'pill' + (S.range === k ? ' on' : ''), onclick: () => { S.range = k; render(); } }, t))),
     chartEl(vals, sl.map(h => h.e), { w: 360, h: 190, base: c.base }),
@@ -249,8 +261,8 @@ function stocksView(st, a) {
   else {
     const tv = own.reduce((s, { x }) => s + x.held * x.price, 0), cost = own.reduce((s, { x }) => s + x.held * x.avg, 0), gl = tv - cost, al = el('div', { class: 'alloc' });
     dep.append(el('div', { class: 'row', style: 'align-items:flex-end' }, el('div', {}, el('div', { class: 'mu' }, 'Depotwert'), el('div', { class: 'wbig' }, fmt(tv) + ' G')), el('div', { style: 'text-align:right' }, el('div', { class: gl >= 0 ? 'up' : 'dn' }, `${gl >= 0 ? '▲ +' : '▼ −'}${fmt(Math.abs(gl))} G`), el('div', { class: 'mu' }, cost ? fmtPct(gl / cost * 100) : ''))));
-    own.forEach(({ x, i }) => al.append(el('i', { style: `width:${(x.held * x.price / tv * 100).toFixed(1)}%;background:${SCOL[i % 6]}` })));
-    dep.append(al, el('div', { class: 'lg' }, own.map(({ x, i }) => el('span', {}, el('i', { style: `background:${SCOL[i % 6]}` }), `${x.name} ${(x.held * x.price / tv * 100).toFixed(0)} %`))));
+    own.forEach(({ x, i }) => al.append(el('i', { style: `width:${(x.held * x.price / tv * 100).toFixed(1)}%;background:${SCOL[i % 8]}` })));
+    dep.append(al, el('div', { class: 'lg' }, own.map(({ x, i }) => el('span', {}, el('i', { style: `background:${SCOL[i % 8]}` }), `${x.name} ${(x.held * x.price / tv * 100).toFixed(0)} %`))));
     own.forEach(({ x }) => { const pl = (x.price - x.avg) * x.held; dep.append(el('div', { class: 'pl', style: 'cursor:pointer', onclick: () => { S.sel = x.id; render(); } }, el('div', { class: 'row' }, el('div', {}, el('b', {}, x.name), el('div', { class: 'mu' }, `${x.held} Stk. · Ø ${x.avg} G`)), el('div', { style: 'text-align:right;flex:0 0 auto' }, el('b', {}, fmt(x.held * x.price) + ' G'), el('div', { class: pl >= 0 ? 'up' : 'dn' }, `${pl >= 0 ? '+' : '−'}${fmt(Math.abs(pl))} G`))))); });
   }
   a.append(dep);
@@ -270,6 +282,36 @@ function showMarketEvent() {
     el('div', { class: 'mvgrid' }, mv.map(m => el('div', { class: 'mv' }, el('b', {}, m.c.name), el('div', { class: (m.p > 0 ? 'up' : m.p < 0 ? 'dn' : 'mu') + ' big' }, m.p === 0 ? '± 0 %' : (m.p > 0 ? '▲ ' : '▼ ') + fmtPct(Math.abs(m.p)).replace('+', '')), el('div', { class: 'mu' }, 'Kurs ' + m.price + ' G')))),
     el('div', { class: 'row' }, el('button', { onclick: () => { closeModal(); S.tab = 'aktien'; render(); } }, 'Zur Börse'), el('button', { class: 'sec', onclick: closeModal }, 'Schließen'))));
 }
+function slotCard(a) {
+  const st = S.st, K = st.slot, mine = st.account ? st.account.P : 0, last = K.last, can = !K.owner && mine >= K.stake;
+  const reels = el('div', { class: 'reels' }, [0, 1, 2, 3, 4].map(i => el('div', { class: 'reel' }, last ? last.reels[i] : '❔')));
+  a.append(el('div', { class: 'slot' }, el('div', { class: 'mu', style: 'letter-spacing:.3em;text-transform:uppercase' }, 'Spielautomat'), el('h2', {}, el('span', { style: 'color:#fff;-webkit-text-fill-color:#fff' }, '🎰 '), 'Fortuna Fruits'), reels,
+    K.owner ? el('div', { class: 'mu' }, 'Als Casino-Besitzer darfst du nicht am eigenen Automaten spielen.') : el('button', { class: 'w', disabled: !can, onclick: () => slotGo() }, can ? `Drehen · ${K.stake} P Einsatz` : `Zu wenig P (Einsatz ${K.stake} P)`),
+    el('div', { class: 'mu', style: 'margin-top:6px' }, `Dein Guthaben: ${fmt(mine)} P · Einsatz geht ans Casino`),
+    el('div', { class: 'pt' }, el('span', {}, '3 gleiche Früchte'), el('b', {}, '50 P (Einsatz zurück)'), el('span', {}, '4 gleiche Früchte'), el('b', {}, '200 P'), el('span', {}, '5 gleiche Früchte'), el('b', {}, '1.000 P'), el('span', {}, '5 × 🍍 Goldene Ananas'), el('b', { style: 'color:#ffd24a' }, '2.000 P'), el('span', { class: 'mu' }, '0–2 gleiche'), el('span', { class: 'mu' }, 'kein Gewinn'))));
+}
+function slotGo() { S.slotWant = true; try { S.actx = S.actx || new (window.AudioContext || window.webkitAudioContext)(); S.actx.resume(); } catch (e) {} act('slotSpin').then(r => { if (r === undefined) S.slotWant = false; }); }
+function beep(f, t0, d, type, vol) { try { const c = S.actx; if (!c) return; const o = c.createOscillator(), g = c.createGain(); o.type = type || 'square'; o.frequency.value = f; g.gain.setValueAtTime(vol || .12, c.currentTime + t0); g.gain.exponentialRampToValueAtTime(.001, c.currentTime + t0 + d); o.connect(g); g.connect(c.destination); o.start(c.currentTime + t0); o.stop(c.currentTime + t0 + d + .02); } catch (e) {} }
+function horn() { for (let i = 0; i < 4; i++) { beep(392, i * .42, .3, 'sawtooth', .16); beep(523, i * .42, .3, 'sawtooth', .12); } [523, 659, 784, 1047].forEach((f, i) => beep(f, 1.8 + i * .12, .25, 'triangle', .14)); }
+function checkSlot() {
+  const st = S.st; if (!st || !st.slot || !st.slot.last) return; const L = st.slot.last;
+  if (S.slotSeen === undefined) { S.slotSeen = L.id; if (!S.slotWant) return; } if (L.id === S.slotSeen && !S.slotWant) return;
+  S.slotSeen = L.id; S.slotWant = false; showSlot(L);
+}
+function showSlot(L) {
+  const st = S.st, K = st.slot, cells = L.reels.map(() => el('div', { class: 'reel spin' }, '🍒')), res = el('div', { style: 'min-height:84px;margin-top:6px' }), bal = el('div', { class: 'mu' }, ' '), btns = el('div', { class: 'row', style: 'margin-top:10px' });
+  const box = el('div', { class: 'slot', style: 'border:0;box-shadow:none;background:none' }, el('h2', {}, el('span', { style: 'color:#fff;-webkit-text-fill-color:#fff' }, '🎰 '), 'Fortuna Fruits'), el('div', { class: 'reels' }, cells), res, bal, btns);
+  openModal(box, 'slotm'); const all = K.fruits, tick = setInterval(() => cells.forEach(c => { if (c.classList.contains('spin')) c.textContent = all[Math.floor(Math.random() * all.length)]; }), 90);
+  beep(220, 0, .08, 'square', .06);
+  cells.forEach((c, i) => setTimeout(() => { c.classList.remove('spin'); c.classList.add('stop'); c.textContent = L.reels[i]; beep(300 + i * 60, 0, .1, 'square', .08); }, 900 + i * 450));
+  setTimeout(() => {
+    clearInterval(tick); const fr = L.fruit; if (L.win && fr) cells.forEach((c, i) => { if (L.reels[i] === fr) c.classList.add('hit'); }); bal.textContent = `Guthaben: ${fmt(st.account ? st.account.P : 0)} P`;
+    if (L.n === 5) { res.append(el('div', { class: 'bigwin' }, L.special ? '🍍 MEGA-JACKPOT 🍍' : '💰 GROSSER GEWINN 💰'), el('div', { style: 'font-size:1.6rem;font-weight:800;color:#ffd24a' }, `+${fmt(L.win)} P`)); box.classList.add('shake'); horn(); confetti(['#ffd24a', '#ff4d6d', '#b58cff', '#35d391', '#ffffff']); setTimeout(() => confetti(['#ffd24a', '#ff4d6d', '#ffffff']), 1200); try { navigator.vibrate && navigator.vibrate([200, 100, 200, 100, 400]); } catch (e) {} }
+    else if (L.win) { res.append(el('div', { style: 'font-size:1.4rem;font-weight:800;color:#35d391' }, `${L.n} gleiche – +${fmt(L.win)} P`), el('div', { class: 'mu' }, L.win === L.stake ? 'Einsatz zurück' : `Gewinn nach Einsatz: ${fmt(L.win - L.stake)} P`)); [523, 659, 784].forEach((f, i) => beep(f, i * .1, .2, 'triangle', .12)); if (L.n === 4) confetti(['#ffd24a', '#35d391']); }
+    else { res.append(el('div', { style: 'font-size:1.2rem;font-weight:700;color:#9aa3b8' }, 'Kein Gewinn'), el('div', { class: 'mu' }, `Höchstens ${L.n} gleiche – ${fmt(L.stake)} P gehen ans Casino`)); beep(180, 0, .25, 'sawtooth', .07); }
+    btns.append(el('button', { onclick: () => { closeModal(); slotGo(); } }, `Nochmal · ${L.stake} P`), el('button', { class: 'sec', onclick: closeModal }, 'Schließen'));
+  }, 900 + 5 * 450 + 200);
+}
 function checkTier() {
   const st = S.st; if (!st || st.status !== 'running' || !st.card) return;
   const key = 'mdlc_tier_' + S.code + '_' + st.me, raw = localStorage.getItem(key), best = st.card.best;
@@ -287,7 +329,7 @@ function showTierUp(t) {
 function connect() {
   S.es?.close();
   const es = S.es = new EventSource(`/api/games/${S.code}/events?token=${S.token}`);
-  es.onmessage = m => { S.st = JSON.parse(m.data); try { checkMarket(); checkTier(); } catch (e) { console.error(e); } if (/^(INPUT|SELECT)$/.test(document.activeElement.tagName)) S.dirty = true; else render(); }; // Eingaben nicht wegrendern
+  es.onmessage = m => { S.st = JSON.parse(m.data); try { checkMarket(); checkTier(); checkSlot(); } catch (e) { console.error(e); } if (/^(INPUT|SELECT)$/.test(document.activeElement.tagName)) S.dirty = true; else render(); }; // Eingaben nicht wegrendern
   es.addEventListener('kicked', () => { showErr('Du wurdest aus der Lobby entfernt.'); clearSession(); });
   es.onerror = () => { if (es.readyState === 2) { showErr('Verbindung verloren – Spiel nicht mehr gefunden.'); clearSession(); } };
 }
@@ -365,8 +407,8 @@ function game() {
   root.append(el('div', { class: 'sticky' + (st.card.tier ? ' t-' + st.card.tier : '') }, el('div', { class: 'mini' }, el('span', {}, el('i', { class: 'cg' }), fmt(ac.G) + ' G'), el('span', {}, el('i', { class: 'cd' }), fmt(ac.D) + ' D'), el('span', {}, el('i', { class: 'cp' }), fmt(ac.P) + ' P'), tierChip(st.card.tier)), bar));
   const l = el('div', { class: 'card' }, el('h2', {}, 'Mitspieler'));
   st.players.forEach(p => l.append(el('div', { class: 'pl', style: 'display:flex;justify-content:space-between;align-items:center;gap:8px' }, el('span', {}, el('span', { class: 'dot' + (p.online ? ' on' : '') }), `${p.name} – ${st.roles[p.role].name}${p.insolvent ? ' · ⚠ insolvent' : ''}`), tierChip(p.tier))));
-  const nm = id => id ? (st.players.find(p => p.id === id)?.name || '?') : 'Bank';
-  const LBL = { casino_provision: 'Casino-Provision', treuebonus: 'Treuebonus', karriere: 'Karrierekarte', umtausch: 'Währungsumtausch', transaktionssteuer: 'Transaktionssteuer', karte: 'Karte', gesetz: 'Gesetz', kredit_auszahlung: 'Kredit', kredit_rückzahlung: 'Kreditrückzahlung', kredit_bonus: 'Kredit-Bonus', verzugsgebühr: 'Verzugsgebühr', startkapital: 'Startkapital', gehalt: 'LOS-Gehalt', überweisung: 'Überweisung', bank_auszahlung: 'Bankauszahlung', bank_einzug: 'Bankeinzug', los_abgelehnt: 'LOS abgelehnt', vertrag_zahlung: 'Vertragszahlung', maklerprovision: 'Maklerprovision', gerichtsurteil: 'Gerichtsurteil', anwaltsgebühr: 'Anwaltsgebühr', schwarzmarkt: 'Schwarzmarkt', auktion: 'Auktion', gebot_verfallen: 'Gebot verfallen', förderprogramm: 'Förderprogramm', freiparken_einzahlung: 'Frei Parken: Einzahlung', freiparken_auszahlung: 'Frei Parken: Auszahlung', aktiengebühr: 'Gewinnsteuer (Aktien)', freigabe_abgelehnt: 'Freigabe abgelehnt', aktienkauf: 'Aktienkauf', aktienverkauf: 'Aktienverkauf', dividende: 'Dividende', zahlungsaufschub: 'Zahlungsaufschub', umwandlung: 'Umwandlung' };
+  const nm = id => id ? (st.players.find(p => p.id === id)?.name || '?') : 'Bank', nmE = (e, id) => !id && ['aktienkauf', 'aktienverkauf', 'dividende'].includes(e.type) ? 'Börse' : nm(id);
+  const LBL = { casino_provision: 'Casino-Provision', automat_einsatz: 'Automat · Einsatz', automat_gewinn: 'Automat · Gewinn', umtauschgebuehr: 'Umtauschgebühr', casino_auszahlung: 'Casino-Auszahlung', treuebonus: 'Treuebonus', karriere: 'Karrierekarte', umtausch: 'Währungsumtausch', transaktionssteuer: 'Transaktionssteuer', karte: 'Karte', gesetz: 'Gesetz', kredit_auszahlung: 'Kredit', kredit_rückzahlung: 'Kreditrückzahlung', kredit_bonus: 'Kredit-Bonus', verzugsgebühr: 'Verzugsgebühr', startkapital: 'Startkapital', gehalt: 'LOS-Gehalt', überweisung: 'Überweisung', bank_auszahlung: 'Bankauszahlung', bank_einzug: 'Bankeinzug', los_abgelehnt: 'LOS abgelehnt', vertrag_zahlung: 'Vertragszahlung', maklerprovision: 'Maklerprovision', gerichtsurteil: 'Gerichtsurteil', anwaltsgebühr: 'Anwaltsgebühr', schwarzmarkt: 'Schwarzmarkt', auktion: 'Auktion', gebot_verfallen: 'Gebot verfallen', förderprogramm: 'Förderprogramm', freiparken_einzahlung: 'Frei Parken: Einzahlung', freiparken_auszahlung: 'Frei Parken: Auszahlung', aktiengebühr: 'Gewinnsteuer (Aktien)', freigabe_abgelehnt: 'Freigabe abgelehnt', aktienkauf: 'Aktienkauf', aktienverkauf: 'Aktienverkauf', dividende: 'Dividende', zahlungsaufschub: 'Zahlungsaufschub', umwandlung: 'Umwandlung' };
   sec('konto');
   { // ---- Kontokarte im Vordergrund ----
     const cd = st.card, w = st.wealth, nx = cd.next;
@@ -393,11 +435,11 @@ function game() {
   const tr = el('div', { class: 'card', id: 'c-pay' }, el('h2', {}, 'Überweisen'), to, el('div', { class: 'row', style: 'margin-top:8px' }, am, cur), note, pvLab,
     el('button', { class: 'w', onclick: async () => { await act('transfer', { to: to.value, cur: cur.value, amount: am.value, note: note.value, private: pvEl.checked && cur.value === 'D' }); am.value = note.value = ''; pvEl.checked = false; } }, 'Senden'));
   const FR = el('select', {}, ['G', 'D', 'P'].map(x => el('option', {}, x))), TO = el('select', {}, ['G', 'D', 'P'].map(x => el('option', {}, x))), xa = el('input', { type: 'number', min: 1, inputmode: 'numeric', placeholder: 'Betrag' }); TO.value = 'D';
-  const exc = el('div', { class: 'card', id: 'c-exc' }, el('h2', {}, '🔄 Währungsumtausch'), el('div', { class: 'mu' }, `1 G = 1 D = 1 P · jederzeit, auch teilweise. ${st.ex.casino.has ? (st.ex.casino.me ? `Du erhältst 5 % Provision auf jeden Umtausch von P in G oder D deiner Mitspieler (ohne Obergrenze).` : `Beim Umtausch von P in G oder D gehen 5 % an den Casino-Besitzer (ohne Obergrenze). Alle anderen Umtäusche sind gebührenfrei.`) : 'Ohne Gebühr.'} D-Umtausch: noch ${fmt(st.ex.dLeft)} von ${fmt(st.ex.dLimit)} D in dieser Runde (hin und zurück zusammen). ` + (st.ex.los >= 3 ? 'Pokerchips (P) sind freigeschaltet.' : `Pokerchips erst nach 3 LOS-Gehältern (du hast ${st.ex.los}).`)),
+  const exc = el('div', { class: 'card', id: 'c-exc' }, el('h2', {}, '🔄 Währungsumtausch'), el('div', { class: 'mu' }, `1 G = 1 D = 1 P · jederzeit, auch teilweise. Beim Umtausch von P in G oder D fallen ${(st.ex.fees.casino * 100).toFixed(0)} % ans Casino und ${(st.ex.fees.bank * 100).toFixed(0)} % an die Bank an. G in P ist gebührenfrei. ` + `D-Umtausch: noch ${fmt(st.ex.dLeft)} von ${fmt(st.ex.dLimit)} D in dieser Runde (hin und zurück zusammen). ` + (st.ex.los >= 3 ? 'Pokerchips (P) sind freigeschaltet.' : `Pokerchips erst nach 3 LOS-Gehältern (du hast ${st.ex.los}).`)),
     el('div', { class: 'row', style: 'margin-top:8px' }, FR, el('span', { style: 'flex:0 0 auto' }, '→'), TO), xa, el('button', { class: 'w', onclick: async () => { await act('exchange', { from: FR.value, to: TO.value, amount: xa.value }); xa.value = ''; } }, 'Umtauschen'));
   const stmt = el('div', { class: 'card' }, el('h2', {}, '🧾 Kontoauszug')), mine2 = st.log.filter(e => (e.from === st.me || e.to === st.me) && e.amt).slice(0, 8);
   if (!mine2.length) stmt.append(el('div', { class: 'mu' }, 'Noch keine Buchungen.'));
-  mine2.forEach(e => { const inn = e.to === st.me && e.from !== st.me, out = e.from === st.me && e.to !== st.me; stmt.append(el('div', { class: 'tx' }, el('div', {}, el('b', {}, LBL[e.type] || e.type), el('div', { class: 'mu' }, `${out ? '→ ' + nm(e.to) : inn ? '← ' + nm(e.from) : 'Konto'}${e.note ? ' · ' + e.note : ''}${e.privNote ? ' · 🔒' : ''}`)), el('div', { class: 'amt ' + (inn ? 'up' : out ? 'dn' : 'mu') }, `${inn ? '+' : out ? '−' : '⇄ '}${fmt(e.amt)} ${e.cur}`))); });
+  mine2.forEach(e => { const inn = e.to === st.me && e.from !== st.me, out = e.from === st.me && e.to !== st.me; stmt.append(el('div', { class: 'tx' }, el('div', {}, el('b', {}, LBL[e.type] || e.type), el('div', { class: 'mu' }, `${out ? '→ ' + nmE(e, e.to) : inn ? '← ' + nmE(e, e.from) : 'Konto'}${e.note ? ' · ' + e.note : ''}${e.privNote ? ' · 🔒' : ''}`)), el('div', { class: 'amt ' + (inn ? 'up' : out ? 'dn' : 'mu') }, `${inn ? '+' : out ? '−' : '⇄ '}${fmt(e.amt)} ${e.cur}`))); });
   a.append(los, tr, exc, stmt);
   sec('bank');
   // Bankdirektor
@@ -413,6 +455,11 @@ function game() {
     st.payouts.forEach(x => fc.append(el('div', { class: 'pl' }, el('b', {}, `${nm(x.pid)}: ${fmt(x.amount)} G an sich selbst`), el('div', { class: 'mu' }, `aus ${x.source === 'bank' ? 'der Bankreserve' : 'Frei Parken'} · ${x.note}`),
       x.canDecide ? el('div', { class: 'row', style: 'margin-top:6px' }, el('button', { onclick: () => act('payoutDecision', { requestId: x.id, approve: true }) }, 'Freigeben'), el('button', { class: 'red', onclick: () => act('payoutDecision', { requestId: x.id, approve: false }) }, 'Ablehnen')) : el('div', { class: 'mu' }, 'Wartet auf Freigabe durch den Polizeichef'))));
     a.append(fc);
+  }
+  if (st.casinoReq.some(x => x.canDecide)) {
+    const cc = el('div', { class: 'card', style: 'border-color:#b58cff' }, el('h2', {}, '🎰 Casino-Auszahlungen freigeben'));
+    st.casinoReq.filter(x => x.canDecide).forEach(x => cc.append(el('div', { class: 'pl' }, el('b', {}, `${fmt(x.amount)} P an ${nm(x.to)}`), el('div', { class: 'mu' }, x.note || 'ohne Notiz'), el('div', { class: 'row', style: 'margin-top:6px' }, el('button', { onclick: () => act('casinoDecision', { requestId: x.id, approve: true }) }, 'Freigeben'), el('button', { class: 'red', onclick: () => act('casinoDecision', { requestId: x.id, approve: false }) }, 'Ablehnen')))));
+    a.append(cc);
   }
   const pa = el('input', { type: 'number', min: 1, inputmode: 'numeric', placeholder: 'Betrag in G' });
   const pc = el('div', { class: 'card' }, el('h2', {}, '🅿️ Frei Parken'), el('div', { class: 'mu' }, `Kasse: ${fmt(st.parking)} G · Aktiengewinnsteuer und Einzahlungen landen hier`),
@@ -439,7 +486,7 @@ function game() {
   });
   a.append(kc);
   const lg = el('div', { class: 'card' }, el('h2', {}, st.bank ? 'Protokoll (alle Buchungen)' : 'Meine Buchungen'));
-  st.log.forEach(e => lg.append(el('div', { class: 'pl' }, el('b', {}, `${LBL[e.type] || e.type}: ${e.type === 'los_abgelehnt' || e.amt === 0 ? '' : fmt(e.amt) + ' ' + e.cur}`), el('div', { class: 'mu' }, `${nm(e.from)} → ${nm(e.to)}${(e.note ? ' · ' + e.note : '') + (e.privNote ? ' · 🔒 ' + e.privNote : '')} · ${new Date(e.t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`))));
+  st.log.forEach(e => lg.append(el('div', { class: 'pl' }, el('b', {}, `${LBL[e.type] || e.type}: ${e.type === 'los_abgelehnt' || e.amt === 0 ? '' : fmt(e.amt) + ' ' + e.cur}`), el('div', { class: 'mu' }, `${nmE(e, e.from)} → ${nmE(e, e.to)}${(e.note ? ' · ' + e.note : '') + (e.privNote ? ' · 🔒 ' + e.privNote : '')} · ${new Date(e.t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`))));
   a.append(lg);
   // ---- Politik ----
   sec('politik'); const lw = st.laws, pcard = el('div', { class: 'card' }, el('h2', {}, '🏛️ Gesetze'), el('div', { class: 'mu' }, 'Der Bürgermeister schlägt vor, alle stimmen ab (einfache Mehrheit, bei Gleichstand abgelehnt). Ein Gesetz gilt 3 Runden des Bürgermeisters.'));
@@ -561,7 +608,7 @@ function game() {
   }
   if (st.secrets.length) { const sc = el('div', { class: 'card' }, el('h2', {}, '🤫 Deine geheimen Infos')); st.secrets.slice().reverse().forEach(x => sc.append(el('div', { class: 'pl' }, x.text,
     me.role === 'journalist' ? el('button', { class: 'sec w', disabled: !!st.used.publish, onclick: () => confirm('Diese Information öffentlich machen? Nur einmal pro Spiel.') && act('journalistPublish', { secretId: x.id }) }, st.used.publish ? '✓ Veröffentlichung schon genutzt' : '📢 Öffentlich machen (1× pro Spiel)') : ''))); a.append(sc); }
-  const nc = el('div', { class: 'card' }, el('h2', {}, '📰 Nachrichten')); if (!st.news.length) nc.append(el('div', { class: 'mu' }, 'Noch keine Nachrichten.')); st.news.forEach(x => nc.append(el('div', { class: 'news' }, x.text))); a.append(nc);
+  const nc = el('div', { class: 'card' }, el('h2', {}, '📰 Nachrichten')); if (!st.news.length) nc.append(el('div', { class: 'mu' }, 'Noch keine Nachrichten.')); st.news.forEach(x => nc.append(el('div', { class: 'news', style: x.b ? 'font-weight:800;font-size:1.02rem;color:#ff6b6b;border-left:3px solid #ff6b6b;padding-left:8px' : '' }, x.text))); a.append(nc);
   if (st.me === st.hostId) {
     const ec = el('div', { class: 'card', style: 'border-color:#c8102e' }, el('h2', {}, '🏁 Endabrechnung (Spielleiter)'), el('div', { class: 'mu' }, 'Trage den Wert der Grundstücke und Häuser je Spieler ein (Bewertung legt ihr am Tisch fest). Beim Beenden wird alles zusammengerechnet.'));
     st.players.forEach(p => { const inp = el('input', { type: 'number', min: 0, inputmode: 'numeric', value: (st.property || {})[p.id] || 0 });
@@ -572,9 +619,23 @@ function game() {
   a.append(l, el('button', { class: 'sec w', style: 'margin-top:40px', onclick: () => safeLeave([
     '⚠ Wirklich von diesem Gerät abmelden?\n\nDein Zugang zu diesem Spiel (Rolle, Konto, Aktien, Kredite) wird von diesem Gerät gelöscht.',
     '⚠ LETZTE WARNUNG – das kann NICHT rückgängig gemacht werden!\n\nEs gibt keine Möglichkeit, dich wieder anzumelden. Dein Konto bleibt im Spiel, aber niemand kann es mehr bedienen – auch du nicht.' + (S.st.me === S.st.hostId ? '\n\nDu bist der Spielleiter: Ohne dich kann niemand Karten ziehen oder das Spiel verwalten!' : '')], 'ABMELDEN', clearSession) }, 'Auf diesem Gerät abmelden'));
-  const badge = { karriere: st.career && !st.career.used && !st.career.done ? 1 : 0, konto: st.choices.length, bank: st.pending.filter(x => x.canApprove).length + st.payouts.filter(x => x.canDecide).length + st.loans.filter(x => x.canDecide).length, politik: lw.vote && lw.vote.mine === undefined ? 1 : 0, handel: st.contracts.filter(c => c.status === 'offen' && !c.myOk).length, recht: st.cases.filter(c => (c.status === 'eingereicht' && st.me === st.hostId) || (c.status === 'entscheidung' && st.me === st.hostId) || (c.status === 'jury' && c.isJuror && !c.myVote) || c.lawyers.some(l => l.pid === st.me && !l.accepted)).length };
+
+  if (st.slot && st.slot.on) {
+    sec('casino'); slotCard(a);
+  }
+  if (st.casino) {
+    if (!secs.casino) sec('casino'); const C = st.casino, amtI = el('input', { type: 'number', min: 1, inputmode: 'numeric', placeholder: 'Betrag in P' }), who = el('select', {}, st.players.map(p => el('option', { value: p.id }, p.id === st.me ? `${p.name} (ich – braucht Freigabe)` : p.name))), nt = el('input', { placeholder: 'Notiz (optional)' });
+    a.append(el('div', { class: 'card', style: 'background:linear-gradient(135deg,#2a0f3a,#14091f);border-color:#b58cff' }, el('div', { class: 'mu' }, '🎰 Casino-Konto · nur du siehst es'), el('div', { style: 'font-size:2rem;font-weight:800;color:#f0d283' }, `${fmt(C.P)} P`), el('div', { class: 'mu' }, `Auszahlungen über ${fmt(C.limit)} P und alle Auszahlungen an dich selbst muss der Polizeichef freigeben. Über ${fmt(C.big)} P erscheint eine fette Nachricht für alle.`)));
+    a.append(el('div', { class: 'card' }, el('h2', {}, '⇅ Einzahlen / Auszahlen'), amtI, el('button', { class: 'w', onclick: async () => { await act('casinoDeposit', { amount: amtI.value }); amtI.value = ''; } }, 'Von meinem Konto einzahlen'), el('div', { class: 'mu', style: 'margin-top:10px' }, 'Auszahlung in P an:'), who, nt, el('button', { class: 'w', onclick: async () => { await act('casinoPayout', { amount: amtI.value, playerId: who.value, note: nt.value }); amtI.value = ''; nt.value = ''; } }, 'Auszahlen / beantragen')));
+    const cr = st.casinoReq; if (cr.length) { const q = el('div', { class: 'card' }, el('h2', {}, '⏳ Wartet auf Polizeichef')); cr.forEach(x => q.append(el('div', { class: 'pl' }, `${fmt(x.amount)} P an ${nm(x.to)}${x.note ? ' · ' + x.note : ''}`))); a.append(q); }
+    const lg = el('div', { class: 'card' }, el('h2', {}, '📒 Casino-Log')); if (!C.log.length) lg.append(el('div', { class: 'mu' }, 'Noch nichts.'));
+    const CL = { start: 'Startguthaben', umtauschgebuehr: 'Umtauschgebühr', einzahlung: 'Einzahlung', auszahlung: 'Auszahlung', anfrage: 'Anfrage', abgelehnt: 'Abgelehnt', spiel: 'Automat' };
+    C.log.forEach(e => lg.append(el('div', { class: 'tx' }, el('div', {}, el('b', {}, CL[e.type] || e.type), el('div', { class: 'mu' }, `${new Date(e.t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} · ${e.note || ''}`)), el('div', { class: 'amt ' + (['auszahlung', 'anfrage', 'abgelehnt'].includes(e.type) || (e.type === 'spiel' && e.win > e.amt) ? 'dn' : 'up') }, e.type === 'spiel' ? `${e.win - e.amt > 0 ? '−' : '+'}${fmt(Math.abs(e.amt - e.win))} P` : `${fmt(e.amt)} P`)))); a.append(lg);
+  }
+  const cdec = st.casinoReq.filter(x => x.canDecide);
+  const badge = { karriere: st.career && !st.career.used && !st.career.done ? 1 : 0, konto: st.choices.length, bank: st.casinoReq.filter(x => x.canDecide).length + st.pending.filter(x => x.canApprove).length + st.payouts.filter(x => x.canDecide).length + st.loans.filter(x => x.canDecide).length, politik: lw.vote && lw.vote.mine === undefined ? 1 : 0, handel: st.contracts.filter(c => c.status === 'offen' && !c.myOk).length, recht: st.cases.filter(c => (c.status === 'eingereicht' && st.me === st.hostId) || (c.status === 'entscheidung' && st.me === st.hostId) || (c.status === 'jury' && c.isJuror && !c.myVote) || c.lawyers.some(l => l.pid === st.me && !l.accepted)).length };
   if (!secs[S.tab]) S.tab = 'konto';
-  [['konto', '💳 Konto'], ['bank', '🏦 Bank'], ['aktien', '📈 Aktien'], ['politik', '🏛️ Politik'], ['handel', '📄 Handel'], ['recht', '⚖️ Recht'], ['spiel', '👥 Spiel']].concat(secs.karriere ? [['karriere', '🎓 Karriere']] : []).concat(secs.karten ? [['karten', '🎴 Karten']] : []).forEach(([k, t]) => bar.append(el('button', { class: k === S.tab ? '' : 'sec', onclick: () => { S.tab = k; render(); } }, t + (badge[k] ? ` ●${badge[k]}` : ''))));
+  [['konto', '💳 Konto'], ['bank', '🏦 Bank'], ['aktien', '📈 Aktien'], ['politik', '🏛️ Politik'], ['handel', '📄 Handel'], ['recht', '⚖️ Recht'], ['spiel', '👥 Spiel']].concat(secs.karriere ? [['karriere', '🎓 Karriere']] : []).concat(secs.casino ? [['casino', '🎰 Casino']] : []).concat(secs.karten ? [['karten', '🎴 Karten']] : []).forEach(([k, t]) => bar.append(el('button', { class: k === S.tab ? '' : 'sec', onclick: () => { S.tab = k; render(); } }, t + (badge[k] ? ` ●${badge[k]}` : ''))));
   root.append(secs[S.tab]);
 }
 

@@ -6,15 +6,16 @@ const DATA = process.env.DATA_FILE || path.join(__dirname, 'data.json');
 // Rollen & Gehälter laut Projektübergabe (Kap. 4/5)
 const ROLES = {
   bankdirektor: ['Bankdirektor', 400], polizeichef: ['Polizeichef', 300], buergermeister: ['Bürgermeister', 300],
-  journalist: ['Journalist', 250], makler: ['Immobilienmakler', 250], casino: ['Casino-Besitzer', 250],
+  journalist: ['Journalist', 250], makler: ['Immobilienmakler', 250], casino: ['Casino-Besitzer', 500],
   anwalt: ['Rechtsanwalt', 250], investor: ['Investor', 250], normal1: ['Normalspieler 1', 200], normal2: ['Normalspieler 2', 200],
 };
 const TIERS = { 500: 550, 1000: 1100, 1500: 1650 }, LATE_FEE = 50, BONUS = 100;
 // Aktienmarkt (Kap. 9): 6 Firmen à 100 G. Ereigniskarten sind ein ENTWURF (Beispiele aus der Übergabe + wenige Ergänzungen)
-const COMPANIES = [['mt', 'NovaTech', 'Technologie', 140], ['re', 'Royal Estates', 'Immobilien', 110], ['ge', 'Global Energy', 'Energie', 90], ['ff', 'FastFood Group', 'Gastronomie', 65], ['tx', 'TransportX', 'Transport', 80], ['gs', 'Gold & Silver', 'Rohstoffe', 125]]; // 4. Wert = Startkurs (ENTWURF) = Basiswert, zu dem der Kurs langfristig zurückkehrt
+const COMPANIES = [['mt', 'NovaTech', 'Technologie', 140], ['re', 'Royal Estates', 'Immobilien', 110], ['ge', 'Global Energy', 'Energie', 90], ['ff', 'FastFood Group', 'Gastronomie', 65], ['tx', 'TransportX', 'Transport', 80], ['gs', 'Gold & Silver', 'Rohstoffe', 125], ['s1', 'NeoLabs', 'Startup', 30], ['s2', 'RocketGreen', 'Startup', 22]]; // 4. Wert = Startkurs (ENTWURF) = Basiswert, zu dem der Kurs langfristig zurückkehrt
 const BASE = Object.fromEntries(COMPANIES.map(c => [c[0], c[3]]));
 // Startkurse sind nur Richtwerte: JEDES Spiel würfelt seine eigenen Kurse, Schwankungsstärke und Trendphasen (siehe newMarket).
-const clampPrice = (st, id, v) => Math.min(Math.round(st.base[id] * 10), Math.max(Math.max(4, Math.round(st.base[id] * 0.08)), Math.round(v))); // Spanne: 8 % bis 1000 % des Startkurses
+const isStartup = id => id === 's1' || id === 's2';
+const clampPrice = (st, id, v) => Math.min(Math.round(st.base[id] * 10), Math.max(isStartup(id) ? Math.max(1, Math.round(st.base[id] * 0.02)) : Math.max(4, Math.round(st.base[id] * 0.08)), Math.round(v))); // Spanne: 8 % bis 1000 % des Startkurses
 const CARDS = [ // jede Firma hat Plus- UND Minus-Karten (sonst laufen Kurse unbegrenzt weg)
   { t: 'Technologie-Durchbruch', co: 'mt', pct: 20 }, { t: 'Sicherheitslücke', co: 'mt', pct: -20 },
   { t: 'Immobilienboom', co: 're', pct: 20 }, { t: 'Immobilienflaute', co: 're', pct: -15 },
@@ -25,6 +26,9 @@ const CARDS = [ // jede Firma hat Plus- UND Minus-Karten (sonst laufen Kurse unb
   { t: 'Börsenpanik', all: true, pct: -10 }, { t: 'Marktoptimismus', all: true, pct: 5 }, { t: 'Konjunkturaufschwung', all: true, pct: 5 },
   { t: 'Ruhiger Handelstag', all: true, pct: 0, calm: true }, { t: 'Ruhiger Handelstag', all: true, pct: 0, calm: true }, // Kurse stagnieren
   { t: 'Übernahmeangebot für NovaTech', co: 'mt', pct: 35 }, { t: 'Bilanzskandal bei Royal Estates', co: 're', pct: -30 }, { t: 'Rohstoff-Superzyklus', co: 'gs', pct: 30 }, { t: 'Umweltkatastrophe bei Global Energy', co: 'ge', pct: -30 },
+  // Startups: nur über Karten gesteuert, hohes Risiko (Totalverlust möglich)
+  { t: 'Investor steigt ein bei NeoLabs', co: 's1', pct: 80 }, { t: 'Durchbruch-Patent bei NeoLabs', co: 's1', pct: 150 }, { t: 'Produktstart verzögert sich bei NeoLabs', co: 's1', pct: -40 }, { t: 'Gründer verlässt NeoLabs', co: 's1', pct: -50 }, { t: 'NeoLabs meldet Insolvenz an', co: 's1', pct: -92 }, { t: 'Rettungsfinanzierung für NeoLabs', co: 's1', pct: 120 }, { t: 'Börsengang-Gerücht um NeoLabs', co: 's1', pct: 150 },
+  { t: 'Großauftrag für RocketGreen', co: 's2', pct: 90 }, { t: 'Hype-Welle um RocketGreen', co: 's2', pct: 150 }, { t: 'Lieferprobleme bei RocketGreen', co: 's2', pct: -45 }, { t: 'Anlegerklage gegen RocketGreen', co: 's2', pct: -50 }, { t: 'RocketGreen ist pleite', co: 's2', pct: -92 }, { t: 'Rettungsfinanzierung für RocketGreen', co: 's2', pct: 120 }, { t: 'Staatlicher Förderauftrag für RocketGreen', co: 's2', pct: 150 },
   { t: 'Dividende NovaTech', co: 'mt', div: 4 }, { t: 'Dividende Royal Estates', co: 're', div: 4 }, { t: 'Dividende Global Energy', co: 'ge', div: 4 },
 ];
 const SELL_FEE = 0.30; // 30 % Gewinnsteuer beim Verkauf (nur auf den Gewinn); Gewinne zahlt ein imaginärer Markt, nicht die Bank
@@ -55,7 +59,7 @@ const CONTRACT_TYPES = ['Kaufvertrag', 'Mietvertrag', 'Kaufoption', 'Vorkaufsrec
 const CASE_CATS = { 'Vertragsbruch': 150, 'Betrug': 300, 'Verweigerte Zahlung': 100, 'Regelverletzung': 100, 'Polizeiverdacht': 200 }; // feste Geldstrafen je Kategorie (an Frei Parken)
 const VERDICTS = ['Freispruch', 'Rückzahlung', 'Schadensersatz', 'Vertragserfüllung', 'Geldstrafe', 'Verwarnung'], BROKER_RATE = 0.05;
 const txt = (v, n = 300) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
-const START = { G: 2500, D: 300, P: 3000 }, BANK_G = 100000;
+const START = { G: 2500, D: 300, P: 500 }, BANK_G = 100000;
 const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 let games = {};
@@ -76,7 +80,7 @@ function useAbility(g, me, key, perGame) { // "einmal pro Runde" bzw. "einmal pr
   u[key] = mark;
 }
 const usedMap = (g, pid) => Object.fromEntries(Object.entries((g.used || {})[pid] || {}).filter(([, m]) => m === 'game' || m === rnd(g, pid)).map(([k]) => [k, true]));
-const news = (g, text) => { (g.news ||= []).push({ t: Date.now(), text }); g.news = g.news.slice(-30); };
+const news = (g, text, b) => { (g.news ||= []).push({ t: Date.now(), text, b: !!b }); g.news = g.news.slice(-30); };
 const addSecret = (g, pid, text) => { ((g.secrets ||= {})[pid] ||= []).push({ id: rid(3), text, t: Date.now() }); };
 function prepDeck(st) { st.deck = st.deck.filter(i => i < CARDS.length); if (!st.deck.length) st.deck = shuffle(CARDS.map((_, i) => i)); return CARDS[st.deck[st.deck.length - 1]]; }
 const coName = id => COMPANIES.find(x => x[0] === id)[1];
@@ -95,7 +99,10 @@ function bankMove(g, pid, cur, amt, type, note) { // amt > 0: Bank gibt, amt < 0
 function applyOnceLaw(g, id) {
   for (const p of g.players) if (id === 'vermoegen' && g.accounts[p.id].G > 3000) bankMove(g, p.id, 'G', -100, 'gesetz', 'Vermögensabgabe');
 }
-const CASINO_RATE = 0.05; // 5 % Gebühr auf P → G/D an den Casino-Besitzer, keine Obergrenze
+const FEE_CASINO = 0.02, FEE_BANK = 0.03; // Umtausch P → G/D: 2 % an das Casino-Konto (in P), 3 % an die Bank; G → P ohne Gebühr
+const CASINO_START = 10000, CASINO_LIMIT = 1000, CASINO_BIG = 5000; // Casino-Konto: Startguthaben, Freigabe-Grenze, Grenze für fette Nachricht
+const casinoOf = g => (g.casino ||= { P: CASINO_START, log: [{ t: Date.now(), type: 'start', amt: CASINO_START, note: 'Startguthaben' }], req: [] });
+const casinoApprover = g => { const o = g.players.find(p => p.role === 'casino'); return g.players.find(p => p.role === 'polizeichef')?.id || (g.hostId !== o?.id ? g.hostId : undefined); };
 const D_LIMIT = 1000, FTS = 5, INVEST_BONUS = 50;
 // ---- Kartenstufen (reine Statusanzeige, ändert keine Spielregel): Gold / Platin / Black nach Gesamtvermögen ----
 // Gesamtvermögen = G + D + P + Aktien + Grundstücke − Schulden (wie die Endabrechnung). Schwellen per Umgebungsvariable änderbar.
@@ -216,7 +223,7 @@ function applyCard(g, card, deckKey, ctx) {
     else if (f.k === 'bank') g.bank.G += f.amt;
     else if (f.k === 'market') { const m = (g.market ||= { closed: false, offers: [] }); if (f.v === 'close') m.closed = true; if (f.v === 'open') { m.closed = false; } if (f.v === 'boom') m.boom = true; }
     else if (f.k === 'reset') { const p = g.players.find(x => x.role === f.role); if (p && g.used?.[p.id]) delete g.used[p.id][f.ability]; }
-    else if (f.k === 'tip') { const id = shuffle(COMPANIES.map(c => c[0]))[0]; prepDeck(st); const rest = st.deck.map(i => CARDS[i]).filter(c => c.all || c.co === id); addSecret(g, target.id, `Tipp ${coName(id)}: Kurs ${st.prices[id]} G. Im Kartenstapel noch ${rest.filter(c => c.pct > 0 || c.div).length} positive und ${rest.filter(c => c.pct < 0).length} negative Karten für diese Firma.`); }
+    else if (f.k === 'tip') { const id = shuffle(COMPANIES.filter(c => !isStartup(c[0])).map(c => c[0]))[0]; prepDeck(st); const rest = st.deck.map(i => CARDS[i]).filter(c => c.all || c.co === id); addSecret(g, target.id, `Tipp ${coName(id)}: Kurs ${st.prices[id]} G. Im Kartenstapel noch ${rest.filter(c => c.pct > 0 || c.div).length} positive und ${rest.filter(c => c.pct < 0).length} negative Karten für diese Firma.`); }
     else if (f.k === 'offer') { ((g.market ||= { closed: false, offers: [] }).offers).push({ id: rid(3), seller: null, title: card.t, price: f.price, card: card.id, secret: null, status: 'offen', t: Date.now() }); notes.push(`Angebot im Schwarzmarkt (${f.price} D)`); }
   }
   news(g, `🎴 ${DECK_NAMES[deckKey]}${card.cat ? ' (' + card.cat + ')' : ''}: ${card.t}${target ? ' · ' + target.name : ''} – ${card.d}${card.fx.length ? '' : ' (am Tisch umsetzen)'}${notes.length ? ' [' + notes.join('; ') + ']' : ''}`);
@@ -242,8 +249,11 @@ const CAREER = (() => { const out = [], order = ['once', 'temp', 'perm', 'loyal'
     if (k === 'cur') out.push({ id, t: c[0], d: `Beim nächsten LOS erhältst du zusätzlich ${c[2]} ${c[1]}.`, fx: [{ k, cur: c[1], amt: c[2] }] }); } } return out; })();
 DECKS.karriere = CAREER;
 function careerState(g, pid) { const c = ((g.career ||= {})[pid] ||= { perm: 0, temp: [], next: [], mult: [], nextCur: [], delayed: [] }); c.earned ||= { shortG: 0, shortD: 0, shortP: 0, longG: 0 }; return c; }
+function baseSalary(g, pid) { // Casino-Besitzer: Gehalt hängt vom Casino-Konto ab (im Minus 20 G, ab 30.000 P 700 G, ab 50.000 P 1000 G, sonst 500 G)
+  const r = roleOf(g, pid); if (r !== 'casino') return ROLES[r][1]; const P = casinoOf(g).P; return P < 0 ? 20 : P >= 50000 ? 1000 : P >= 30000 ? 700 : 500;
+}
 function losPay(g, pid, dry) { // Gehalt bei LOS inkl. aller Karriere-Effekte; dry = nur Vorschau, nichts verbrauchen
-  const base = ROLES[roleOf(g, pid)][1], c = dry ? JSON.parse(JSON.stringify(careerState(g, pid))) : careerState(g, pid), n = ((g.los || {})[pid] || 0) + 1; let G = base, D = 0, P = 0; const parts = [`Gehalt ${base}`];
+  const base = baseSalary(g, pid), c = dry ? JSON.parse(JSON.stringify(careerState(g, pid))) : careerState(g, pid), n = ((g.los || {})[pid] || 0) + 1; let G = base, D = 0, P = 0; const parts = [`Gehalt ${base}`];
   if (c.perm) { G += c.perm; c.earned.longG += c.perm; parts.push(`Dauerzulage ${c.perm}`); }
   for (const x of c.temp) { G += x.amt; c.earned.shortG += x.amt; parts.push(`${x.title} ${x.amt}`); x.left--; } c.temp = c.temp.filter(x => x.left > 0);
   for (const x of c.next) { G += x.amt; c.earned.shortG += x.amt; parts.push(`${x.title} ${x.amt}`); } c.next = [];
@@ -254,17 +264,22 @@ function losPay(g, pid, dry) { // Gehalt bei LOS inkl. aller Karriere-Effekte; d
 }
 const gauss = () => { let u = 0; while (!u) u = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * Math.random()); };
 const rr = (a, b) => a + Math.random() * (b - a), pickOne = a => a[crypto.randomInt(a.length)];
-const VOL = { mt: .09, re: .05, ge: .08, ff: .07, tx: .06, gs: .09 }; // typische Schwankung pro Ereignis je Firma (wird je Spiel zufällig skaliert)
+const VOL = { s1: .03, s2: .03, mt: .09, re: .05, ge: .08, ff: .07, tx: .06, gs: .09 }; // typische Schwankung pro Ereignis je Firma (wird je Spiel zufällig skaliert)
 function makeParams(base) { // eigene Persönlichkeit jeder Aktie: Schwankung, Marktempfindlichkeit, Startphase
   const out = {}; for (const [id] of COMPANIES) out[id] = { vol: (VOL[id] || .07) * rr(.7, 1.45), beta: rr(.3, 1.7), mode: pickOne(['bull', 'bear', 'flat', 'flat']), mag: rr(.015, .05), last: 0 }; return out;
 }
 function newMarket() { // zufällige Startkurse: 65 % bis 150 % des Richtwerts
-  const base = {}, prices = {}; for (const c of COMPANIES) base[c[0]] = prices[c[0]] = Math.max(15, Math.round(c[3] * rr(.65, 1.5)));
+  const base = {}, prices = {}; for (const c of COMPANIES) base[c[0]] = prices[c[0]] = Math.max(isStartup(c[0]) ? 8 : 15, Math.round(c[3] * rr(.65, 1.5)));
   return { prices, prev: { ...prices }, base, params: makeParams(base), deck: [], last: null };
 }
 function marketTick(st, card) { // jede gezogene Aktienkarte = ein Börsenschritt: Trendphase + Zufall + Marktstimmung + Kartenwirkung + seltene Ausreißer
   st.prev = { ...st.prices }; const calm = !!(card && card.calm), mkt = gauss() * .015 * (calm ? .3 : 1);
   for (const [id] of COMPANIES) {
+    if (isStartup(id)) { // Startups: nur leichtes Zittern; große Bewegungen kommen ausschließlich über Karten
+      let r = .02 * gauss(); if (Math.random() < .3) r *= .1; r = Math.max(-.05, Math.min(.05, r));
+      if (card && card.pct && (card.all || card.co === id)) r += card.pct / 100 * (card.all ? 1.5 : 1); // Marktkarten wirken verstärkt, Startup-Karten voll
+      st.prices[id] = clampPrice(st, id, st.prices[id] * Math.max(.02, 1 + r)); continue;
+    }
     const P = st.params[id], ratio = st.prices[id] / st.base[id];
     if (Math.random() < .12 || (ratio > 3 && P.mode === 'bull' && Math.random() < .3) || (ratio < .4 && P.mode === 'bear' && Math.random() < .3)) { // Phasenwechsel (überhitzte Kurse kippen eher)
       const x = Math.random(); P.mode = ratio > 3 ? (x < .6 ? 'bear' : 'flat') : ratio < .4 ? (x < .6 ? 'bull' : 'flat') : x < .35 ? 'bull' : x < .7 ? 'bear' : 'flat'; P.mag = rr(.015, .05);
@@ -282,6 +297,7 @@ const heldOf = (g, pid, id) => ((g.hold || {})[pid] || {})[id] || 0;
 function stocksOf(g) {
   if (!g.stocks) { g.stocks = newMarket(); g.hold ||= {}; }
   g.stocks.base ||= { ...BASE }; g.stocks.params ||= makeParams(g.stocks.base); // ältere Spielstände
+  for (const [id, , , nom] of COMPANIES) if (g.stocks.prices[id] == null) { const b = Math.max(8, Math.round(nom * rr(.65, 1.5))); g.stocks.base[id] = g.stocks.prices[id] = b; g.stocks.prev[id] = b; g.stocks.params[id] = makeParams()[id]; (g.stocks.hist || []).forEach(h => { if (h.p && h.p[id] == null) h.p[id] = b; }); }
   g.stocks.hist ||= [{ p: { ...g.stocks.prices }, e: 'Börsenstart' }]; // Kursverlauf für die Statistik
   return g.stocks;
 }
@@ -300,7 +316,10 @@ function view(g, pid) {
     stocks: g.status === 'running' ? (() => { const st = stocksOf(g); return { last: st.last, seq: st.seq || 0, tax: SELL_FEE, hist: st.hist.slice(-150).map(h => ({ p: COMPANIES.map(c => h.p[c[0]]), e: h.e })), companies: COMPANIES.map(([id, name, sector]) => ({ id, name, sector, base: st.base[id], price: st.prices[id], prev: st.prev[id], held: heldOf(g, pid, id), avg: heldOf(g, pid, id) ? Math.round((((g.cost || {})[pid] || {})[id] ?? heldOf(g, pid, id) * st.base[id]) / heldOf(g, pid, id)) : 0 })) }; })() : null,
     rnd: rnd(g, pid), used: usedMap(g, pid), freeArmed: !!(g.freeSell || {})[pid], secrets: (g.secrets || {})[pid] || [], news: (g.news || []).slice(-15).reverse(),
     laws: g.status === 'running' ? { library: LAWS, active: activeLaws(g), vote: g.vote ? { id: g.vote.id, lawId: g.vote.lawId, name: g.vote.lawId === 'fund' ? 'Förderprogramm' : LAWS.find(x => x.id === g.vote.lawId).name, desc: g.vote.lawId === 'fund' ? `Jeder Spieler erhält ${FUND_AMOUNT} G von der Bank.` : LAWS.find(x => x.id === g.vote.lawId).desc, voted: Object.keys(g.vote.votes).length, total: g.players.length, mine: g.vote.votes[pid] } : null } : null,
-    ex: { casino: (() => { const o = g.players.find(p => p.role === 'casino'); return o ? { has: true, rate: CASINO_RATE, me: o.id === pid } : { has: false }; })(), los: (g.los || {})[pid] || 0, dLeft: D_LIMIT - dEx(g, pid).used, dLimit: D_LIMIT }, rate: hasLaw(g, 'nied') ? 0.05 : 0.10,
+    casino: g.status === 'running' && me && me.role === 'casino' ? { P: casinoOf(g).P, log: casinoOf(g).log.slice(-60).reverse(), limit: CASINO_LIMIT, big: CASINO_BIG } : null,
+    slot: g.status === 'running' ? { on: g.players.some(p => p.role === 'casino'), owner: me?.role === 'casino', stake: SLOT_STAKE, fruits: [...SLOT_FRUITS, SLOT_SPECIAL], last: (g.spins || {})[pid] || null } : null,
+    casinoReq: g.status === 'running' ? (casinoOf(g).req || []).filter(r => me && (me.role === 'casino' || casinoApprover(g) === pid)).map(r => ({ id: r.id, to: r.to, amount: r.amount, note: r.note, canDecide: casinoApprover(g) === pid })) : [],
+    ex: { fees: { casino: FEE_CASINO, bank: FEE_BANK }, los: (g.los || {})[pid] || 0, dLeft: D_LIMIT - dEx(g, pid).used, dLimit: D_LIMIT }, rate: hasLaw(g, 'nied') ? 0.05 : 0.10,
     decks: Object.entries(DECKS).filter(([k]) => k !== 'karriere').map(([k, v]) => ({ key: k, name: DECK_NAMES[k], left: (g.decks || {})[k]?.length ?? v.length, total: v.length, target: TARGET_DECKS.includes(k) })), lastDraw: g.lastDraw || null, choices: (g.choices || []).filter(c => c.pid === pid),
     drawTargets: g.players.filter(p => drawerFor(g, p.id) === pid).map(p => p.id), canDrawEvents: pid === g.hostId,
     salaryNext: g.status === 'running' && me ? losPay(g, pid, true) : null,
@@ -314,7 +333,7 @@ function view(g, pid) {
     parking: g.status === 'running' ? (g.freepark || { G: 0 }).G : 0,
     payouts: (g.payouts || []).filter(r => r.pid === pid || approverId(g, r.pid) === pid).map(r => ({ id: r.id, pid: r.pid, source: r.source, amount: r.amount, note: r.note, canDecide: approverId(g, r.pid) === pid })),
     bank: me?.role === 'bankdirektor' ? g.bank : null,
-    log: g.status === 'running' && me ? g.log.filter(l => me.role === 'bankdirektor' || l.from === pid || l.to === pid).slice(-60).reverse().map(l => l.privNote && l.from !== pid && l.to !== pid ? { ...l, privNote: undefined } : l) : [],
+    log: g.status === 'running' && me ? g.log.filter(l => (me.role === 'bankdirektor' && !['aktienkauf', 'aktienverkauf', 'dividende', 'automat_einsatz', 'automat_gewinn', 'casino_auszahlung'].includes(l.type)) || l.from === pid || l.to === pid).slice(-60).reverse().map(l => l.privNote && l.from !== pid && l.to !== pid ? { ...l, privNote: undefined } : l) : [],
     roles: Object.fromEntries(Object.entries(ROLES).map(([k, v]) => [k, { name: v[0], salary: v[1] }])),
   };
 }
@@ -333,6 +352,26 @@ function addPlayer(g, name) {
   g.players.push(p); return p;
 }
 
+// ---- Spielautomat „Fortuna Fruits“: Einsatz 50 P; Ergebnis wird auf dem Server ausgewürfelt ----
+const SLOT_STAKE = 50, SLOT_FRUITS = ['🍒', '🍋', '🍊', '🍇', '🍉', '🍓'], SLOT_SPECIAL = '🍍'; // 🍍 = Goldene Ananas (Spezialfrucht)
+const SLOT_TABLE = [ // Wahrscheinlichkeit (kumuliert geprüft), Treffer, Gewinn, Spezialfrucht
+  { p: .02 / 3, n: 5, win: 2000, special: true }, { p: .02 * 2 / 3, n: 5, win: 1000 }, { p: .05, n: 4, win: 200 }, { p: .20, n: 3, win: 50 }];
+function slotRoll() {
+  let u = crypto.randomInt(1e6) / 1e6, hit = null; for (const t of SLOT_TABLE) { if (u < t.p) { hit = t; break; } u -= t.p; }
+  const all = [...SLOT_FRUITS, SLOT_SPECIAL], cnt = a => a.reduce((m, x) => (m[x] = (m[x] || 0) + 1, m), {});
+  let reels;
+  if (hit) { const F = hit.special ? SLOT_SPECIAL : pickOne(SLOT_FRUITS), others = all.filter(x => x !== F); // genau n gleiche Früchte, der Rest ohne weiteren Gewinn
+    do { reels = Array.from({ length: 5 }, () => pickOne(others)); const pos = shuffle([0, 1, 2, 3, 4]).slice(0, hit.n); pos.forEach(i => reels[i] = F); } while (Math.max(...Object.values(cnt(reels.filter(x => x !== F)))) >= 3 && reels.filter(x => x !== F).length >= 3);
+    return { reels, n: hit.n, win: hit.win, special: !!hit.special, fruit: F };
+  }
+  do { reels = Array.from({ length: 5 }, () => pickOne(all)); } while (Math.max(...Object.values(cnt(reels))) >= 3); // 0–2 gleiche: kein Gewinn
+  return { reels, n: Math.max(...Object.values(cnt(reels))), win: 0, special: false, fruit: null };
+}
+function casinoPay(g, c, p, amt, note, by) {
+  c.P -= amt; g.accounts[p.id].P += amt; c.log.push({ t: Date.now(), type: 'auszahlung', amt, note: `an ${p.name}${note ? ' · ' + note : ''}${by ? ' · freigegeben' : ''}` }); c.log = c.log.slice(-200);
+  g.log.push({ t: Date.now(), type: 'casino_auszahlung', from: null, to: p.id, cur: 'P', amt, note: 'Casino' + (note ? ' · ' + note : '') });
+  if (amt > CASINO_BIG) news(g, `🎰 CASINO-AUSZAHLUNG: ${amt} P an ${p.name}!`, true);
+}
 function approverId(g, reqPid) { // Bankdirektor bestätigt; seine eigenen Angelegenheiten bestätigt der Polizeichef
   const bank = g.players.find(p => p.role === 'bankdirektor');
   if (!bank || bank.id !== reqPid) return bank?.id;
@@ -346,13 +385,13 @@ function trade(g, me, b, buy) {
   const id = co[0], h = ((g.hold ||= {})[me.id] ||= {}), cb = ((g.cost ||= {})[me.id] ||= {}), price = st.prices[id], total = price * q, acc = g.accounts[me.id], free = (g.freeSell ||= {})[me.id], fts = !free && hasLaw(g, 'fts') ? FTS : 0;
   if (cb[id] == null) cb[id] = (h[id] || 0) * st.base[id]; // Einstandswert (ältere Bestände: Startkurs)
   const logFts = () => fts && g.log.push({ t: Date.now(), type: 'transaktionssteuer', from: me.id, to: null, cur: 'G', amt: fts, note: 'Finanztransaktionssteuer' });
-  if (buy) { if (acc.G < total + fts) throw new Err('Nicht genug G'); if (free) delete g.freeSell[me.id]; acc.G -= total + fts; g.bank.G += total + fts; h[id] = (h[id] || 0) + q; cb[id] += total;
+  if (buy) { if (acc.G < total + fts) throw new Err('Nicht genug G'); if (free) delete g.freeSell[me.id]; acc.G -= total + fts; (g.mkt ||= { G: 0 }).G += total; g.bank.G += fts; h[id] = (h[id] || 0) + q; cb[id] += total;
     g.log.push({ t: Date.now(), type: 'aktienkauf', from: me.id, to: null, cur: 'G', amt: total, note: `${q} × ${co[1]} à ${price} G` }); logFts();
     const inv = lawRec(g, 'invest'); if (inv && !inv.paid[me.id]) { inv.paid[me.id] = true; bankMove(g, me.id, 'G', INVEST_BONUS, 'gesetz', 'Investitionsförderung'); }
     if (hasLaw(g, 'aufsicht')) news(g, `📋 Börsenaufsicht: ${me.name} kauft ${q} × ${co[1]} à ${price} G`); return; }
   const held = h[id] || 0; if (held < q) throw new Err('So viele Aktien besitzt du nicht'); if (free) delete g.freeSell[me.id];
   const basis = Math.round(cb[id] * q / held), profit = total - basis, rate = free ? 0 : sellRate(g), fee = profit > 0 ? Math.round(profit * rate) : 0;
-  h[id] -= q; cb[id] = h[id] ? cb[id] - basis : 0; acc.G += total - fee - fts; g.bank.G -= Math.min(total, basis) - fts; parkOf(g).G += fee; // die Bank zahlt höchstens den Einstand zurück – ein Gewinn kommt aus dem imaginären Markt
+  h[id] -= q; cb[id] = h[id] ? cb[id] - basis : 0; acc.G += total - fee - fts; (g.mkt ||= { G: 0 }).G -= total; g.bank.G += fts; parkOf(g).G += fee; // Verstecktes Marktkonto (g.mkt): nimmt Käufe auf, zahlt Verkäufe voll aus (darf ins Minus) – die Bankreserve bleibt unberührt, nur die Transaktionssteuer geht an die Bank
   g.log.push({ t: Date.now(), type: 'aktienverkauf', from: null, to: me.id, cur: 'G', amt: total - fee, note: `${q} × ${co[1]} à ${price} G (${profit >= 0 ? 'Gewinn' : 'Verlust'} ${Math.abs(profit)} G)${free ? ' · gebührenfrei' : ''}` }); logFts();
   if (fee) g.log.push({ t: Date.now(), type: 'aktiengebühr', from: me.id, to: null, cur: 'G', amt: fee, note: `${Math.round(rate * 100)} % Gewinn → Frei Parken` });
   if (hasLaw(g, 'aufsicht')) news(g, `📋 Börsenaufsicht: ${me.name} verkauft ${q} × ${co[1]} à ${price} G`);
@@ -403,7 +442,7 @@ const actions = {
     if (g.players.length < 4) throw new Err('Mindestens 4 Spieler nötig');
     const miss = g.players.filter(p => !p.role); if (miss.length) throw new Err('Ohne Rolle: ' + miss.map(p => p.name).join(', '));
     g.status = 'running'; g.round = 1; g.startedAt = Date.now(); g.bank = { G: BANK_G }; g.accounts = {}; g.log = [];
-    g.pending = [];
+    g.pending = []; g.casino = null; casinoOf(g);
     for (const p of g.players) { g.accounts[p.id] = { ...START }; g.log.push({ t: Date.now(), type: 'startkapital', from: null, to: p.id, cur: 'G', amt: START.G, note: `+ ${START.D} D, ${START.P} P` }); }
   },
   // ---- Phase 2: Konten & Bank ----
@@ -445,10 +484,43 @@ const actions = {
     const n = (g.los || {})[me.id] || 0; if ((from === 'P' || to === 'P') && n < 3) throw new Err(`Umtauschsperre: Pokerchips erst nach 3 LOS-Gehältern (du hast ${n})`);
     if (acc[from] < amt) throw new Err(`Nicht genug ${from}`); if (acc[to] < 0) throw new Err('Auf einem negativen Konto ist kein Umtausch möglich');
     if (from === 'D' || to === 'D') { const e = dEx(g, me.id); if (e.used + amt > D_LIMIT) throw new Err(`D-Limit pro Runde: noch ${D_LIMIT - e.used} D möglich`); e.used += amt; }
-    const owner = g.players.find(p => p.role === 'casino'); let fee = 0;
-    if (from === 'P' && to !== 'P' && owner && owner.id !== me.id) fee = Math.round(amt * CASINO_RATE);
-    acc[from] -= amt; acc[to] += amt - fee; g.log.push({ t: Date.now(), type: 'umtausch', from: me.id, to: me.id, cur: to, amt: amt - fee, note: `${from} → ${to}${fee ? ` (nach ${fee} ${to} Casino-Gebühr)` : ''}` });
-    if (fee) { g.accounts[owner.id][to] += fee; g.log.push({ t: Date.now(), type: 'casino_provision', from: me.id, to: owner.id, cur: to, amt: fee, note: `5 % auf ${amt} P → ${to}` }); }
+    let cf = 0, bf = 0; if (from === 'P' && to !== 'P') { cf = Math.round(amt * FEE_CASINO); bf = Math.round(amt * FEE_BANK); }
+    acc[from] -= amt; acc[to] += amt - cf - bf; g.log.push({ t: Date.now(), type: 'umtausch', from: me.id, to: me.id, cur: to, amt: amt - cf - bf, note: `${from} → ${to}${cf + bf ? ` (nach ${cf + bf} Gebühr: ${cf} Casino, ${bf} Bank)` : ''}` });
+    if (cf) { const c = casinoOf(g); c.P += cf; c.log.push({ t: Date.now(), type: 'umtauschgebuehr', amt: cf, note: `2 % Umtauschgebühr von ${pname(g, me.id)} (${amt} P → ${to})` }); c.log = c.log.slice(-200); }
+    if (bf) { g.bank.G += bf; g.log.push({ t: Date.now(), type: 'umtauschgebuehr', from: me.id, to: null, cur: to, amt: bf, note: `3 % Bank auf ${amt} P → ${to}` }); }
+  },
+  // ---- Casino-Konto (nur der Casino-Besitzer sieht und steuert es) ----
+  casinoDeposit(g, me, b) {
+    if (me.role !== 'casino') throw new Err('Nur der Casino-Besitzer', 403); const amt = Number(b.amount); if (!Number.isInteger(amt) || amt < 1 || amt > 1e7) throw new Err('Ungültiger Betrag');
+    if (g.accounts[me.id].P < amt) throw new Err('Nicht genug P auf deinem Konto'); const c = casinoOf(g);
+    g.accounts[me.id].P -= amt; c.P += amt; c.log.push({ t: Date.now(), type: 'einzahlung', amt, note: 'Einzahlung vom eigenen Konto' }); c.log = c.log.slice(-200);
+  },
+  casinoPayout(g, me, b) { // Auszahlung in P an einen Spieler; über 1.000 P und immer an den Besitzer selbst: Freigabe des Polizeichefs
+    if (me.role !== 'casino') throw new Err('Nur der Casino-Besitzer', 403); const amt = Number(b.amount), p = g.players.find(x => x.id === b.playerId), note = clean(b.note), c = casinoOf(g);
+    if (!p || !g.accounts[p.id]) throw new Err('Spieler nicht gefunden'); if (!Number.isInteger(amt) || amt < 1 || amt > 1e7) throw new Err('Ungültiger Betrag'); if (c.P < amt) throw new Err('Nicht genug P auf dem Casino-Konto');
+    if (amt > CASINO_LIMIT || p.id === me.id) {
+      if (!casinoApprover(g)) throw new Err('Kein Polizeichef/Spielleiter für die Freigabe vorhanden');
+      (c.req ||= []).push({ id: rid(3), to: p.id, amount: amt, note, t: Date.now() }); c.log.push({ t: Date.now(), type: 'anfrage', amt, note: `Auszahlung an ${p.name} beantragt${note ? ' · ' + note : ''}` }); return;
+    }
+    casinoPay(g, c, p, amt, note, null);
+  },
+  slotSpin(g, me) {
+    if (g.status !== 'running') throw new Err('Spiel läuft nicht'); const owner = g.players.find(p => p.role === 'casino'); if (!owner) throw new Err('Es gibt keinen Casino-Besitzer');
+    if (me.id === owner.id) throw new Err('Der Casino-Besitzer darf nicht am eigenen Automaten spielen', 403);
+    const acc = g.accounts[me.id]; if (acc.P < SLOT_STAKE) throw new Err(`Du brauchst mindestens ${SLOT_STAKE} P`); const c = casinoOf(g), r = slotRoll();
+    acc.P -= SLOT_STAKE; c.P += SLOT_STAKE; if (r.win) { acc.P += r.win; c.P -= r.win; } // Gewinne werden immer ausgezahlt, das Casino-Konto darf ins Minus
+    g.log.push({ t: Date.now(), type: 'automat_einsatz', from: me.id, to: null, cur: 'P', amt: SLOT_STAKE, note: 'Fortuna Fruits' });
+    if (r.win) g.log.push({ t: Date.now(), type: 'automat_gewinn', from: null, to: me.id, cur: 'P', amt: r.win, note: `Fortuna Fruits · ${r.n}× ${r.fruit}` });
+    c.log.push({ t: Date.now(), type: 'spiel', amt: SLOT_STAKE, win: r.win, note: `${me.name}: ${r.reels.join(' ')}${r.win ? ` · ${r.n}× → ${r.win} P Gewinn` : ''}` }); c.log = c.log.slice(-200);
+    (g.spins ||= {})[me.id] = { id: rid(3), reels: r.reels, n: r.n, win: r.win, special: r.special, fruit: r.fruit, stake: SLOT_STAKE, t: Date.now() };
+    if (r.n === 5) news(g, `🎰 JACKPOT! ${me.name} gewinnt ${r.win} P am Automaten „Fortuna Fruits“ (5× ${r.fruit})!`, true);
+  },
+  casinoDecision(g, me, b) {
+    const c = casinoOf(g), r = (c.req || []).find(x => x.id === b.requestId); if (!r) throw new Err('Anfrage nicht gefunden');
+    if (casinoApprover(g) !== me.id) throw new Err('Du darfst das nicht freigeben', 403); c.req = c.req.filter(x => x !== r);
+    const p = g.players.find(x => x.id === r.to);
+    if (!b.approve) { c.log.push({ t: Date.now(), type: 'abgelehnt', amt: r.amount, note: `Auszahlung an ${p?.name} abgelehnt` }); return; }
+    if (c.P < r.amount) throw new Err('Nicht genug P auf dem Casino-Konto'); casinoPay(g, c, p, r.amount, r.note, me.id);
   },
   // ---- Kredite ----
   loanRequest(g, me, b) {
@@ -484,7 +556,7 @@ const actions = {
     const st = stocksOf(g); prepDeck(st);
     const c = CARDS[st.deck.pop()]; marketTick(st, c); let extra = '';
     if (c.div) { // Dividenden kommen aus dem imaginären Markt, nicht aus der Bankreserve
-      let paid = 0; for (const [pid, h] of Object.entries(g.hold || {})) { const n = h[c.co] || 0; if (n && g.accounts[pid]) { const per = Math.max(1, Math.round(st.prices[c.co] * c.div / 100)), a = n * per; g.accounts[pid].G += a; paid += a; g.log.push({ t: Date.now(), type: 'dividende', from: null, to: pid, cur: 'G', amt: a, note: `${n} × ${per} G` }); } }
+      let paid = 0; for (const [pid, h] of Object.entries(g.hold || {})) { const n = h[c.co] || 0; if (n && g.accounts[pid]) { const per = Math.max(1, Math.round(st.prices[c.co] * c.div / 100)), a = n * per; g.accounts[pid].G += a; (g.mkt ||= { G: 0 }).G -= a; paid += a; g.log.push({ t: Date.now(), type: 'dividende', from: null, to: pid, cur: 'G', amt: a, note: `${n} × ${per} G` }); } }
       extra = ` = ${Math.max(1, Math.round(st.prices[c.co] * c.div / 100))} G pro Aktie (insgesamt ${paid} G ausgezahlt)`;
     }
     const mv = COMPANIES.map(x => ({ n: x[1], p: st.prev[x[0]] ? (st.prices[x[0]] / st.prev[x[0]] - 1) * 100 : 0 })).sort((x, y) => Math.abs(y.p) - Math.abs(x.p)).slice(0, 3);
