@@ -645,6 +645,7 @@ function inviteBody(st, size) { // Einladung: Code, QR-Code zum Scannen, Teilen-
 }
 function lobby() {
   const st = S.st, a = $('#app'), isHost = st.me === st.hostId, miss = st.players.filter(p => !p.role).length;
+  const needR = ['bankdirektor', 'polizeichef'].filter(r => !st.players.some(p => p.role === r)).map(r => st.roles[r].name), noCasino = !st.players.some(p => p.role === 'casino');
   switcher(a);
   const card = el('div', { class: 'card' }, el('h2', { style: 'text-align:center' }, st.name), inviteBody(st, 200));
   const list = el('div', { class: 'card' }, el('h2', {}, `Spieler ${st.players.length}/${st.max}`));
@@ -652,7 +653,7 @@ function lobby() {
     const row = el('div', { class: 'pl' }, el('div', {}, el('span', { class: 'dot' + (p.online ? ' on' : '') }), p.name, p.id === st.hostId ? el('span', { class: 'tag' }, 'Spielleiter') : '', p.id === st.me ? el('span', { class: 'tag' }, 'Du') : '', p.bot ? el('span', { class: 'tag', style: 'background:#888' }, 'Test') : ''));
     if (isHost) {
       const sel = el('select', { onchange: e => act('assign', { playerId: p.id, role: e.target.value || null }).then(() => render()) }, el('option', { value: '' }, '– Rolle wählen –'),
-        Object.entries(st.roles).map(([k, r]) => el('option', { value: k }, `${r.name} (${r.salary} G)`)));
+        Object.entries(st.roles).map(([k, r]) => el('option', { value: k, selected: p.role === k }, `${r.name} (${r.salary} G)${k === 'bankdirektor' || k === 'polizeichef' ? ' · Pflicht' : ''}`)));
       sel.value = p.role || '';
       row.append(el('div', { class: 'row', style: 'margin-top:6px' }, sel, p.id !== st.hostId ? el('button', { class: 'red', onclick: () => confirm(p.name + ' entfernen?') && act('kick', { playerId: p.id }) }, '✕') : ''));
     } else row.append(el('div', { class: 'mu' }, p.role ? `${st.roles[p.role].name} · Gehalt ${st.roles[p.role].salary} G` : 'Rolle noch offen'));
@@ -663,8 +664,9 @@ function lobby() {
     a.append(el('div', { class: 'card' }, el('h2', {}, 'Spielleiter'),
       el('button', { class: 'sec w', onclick: () => act('randomize') }, '🎲 Rollen zufällig verteilen'),
       el('button', { class: 'sec w', disabled: st.players.length >= st.max, onclick: () => act('addBot') }, '🧪 Testspieler hinzufügen (zum Alleine-Testen)'),
-      el('button', { class: 'w', disabled: st.players.length < 4 || miss > 0, onclick: () => act('start') }, 'Spiel starten'),
-      el('div', { class: 'mu', style: 'margin-top:8px' }, st.players.length < 4 ? `Noch ${4 - st.players.length} Spieler bis zum Mindestmaß (4).` : miss ? `${miss} Spieler ohne Rolle.` : 'Alles bereit.')));
+      el('button', { class: 'w', disabled: st.players.length < 4 || miss > 0 || needR.length > 0, onclick: () => act('start') }, 'Spiel starten'),
+      el('div', { class: 'mu', style: 'margin-top:8px' }, st.players.length < 4 ? `Noch ${4 - st.players.length} Spieler bis zum Mindestmaß (4).` : miss ? `${miss} Spieler ohne Rolle.` : needR.length ? `Pflichtrolle fehlt: ${needR.join(' und ')}.` : 'Alles bereit.'),
+      noCasino ? el('div', { class: 'mu', style: 'margin-top:6px' }, '🎰 Kein Casino-Besitzer vergeben: In diesem Spiel gibt es dann kein Casino (kein Automat, keine Casino-Einzahlung).') : ''));
   } else a.append(el('div', { class: 'card mu' }, 'Warte auf den Spielleiter …'), el('button', { class: 'sec w', onclick: () => safeLeave([
     '⚠ Lobby wirklich verlassen?\n\nDu wirst aus der Spielerliste entfernt und verlierst deine Rolle.',
     '⚠ ACHTUNG – bist du dir sicher?\n\nDer Spielleiter muss die Rollen eventuell neu verteilen. Du musst dem Spiel danach mit Code oder Link erneut beitreten.'], 'VERLASSEN', async () => { await act('leave'); clearSession(); }) }, 'Lobby verlassen'));
@@ -732,7 +734,7 @@ function game() {
   const tr = el('div', { class: 'card', id: 'c-pay' }, el('h2', {}, 'Überweisen'), to, el('div', { class: 'row', style: 'margin-top:8px' }, am, cur), note, pvLab,
     el('button', { class: 'w', onclick: async () => { await withSnd(act('transfer', { to: to.value, cur: cur.value, amount: am.value, note: note.value, private: pvEl.checked && cur.value === 'D' }), sSend); am.value = note.value = ''; pvEl.checked = false; } }, 'Senden'));
   const FR = el('select', {}, ['G', 'D', 'P'].map(x => el('option', {}, x))), TO = el('select', {}, ['G', 'D', 'P'].map(x => el('option', {}, x))), xa = el('input', { type: 'number', min: 1, inputmode: 'numeric', placeholder: 'Betrag' }); TO.value = 'D';
-  const exc = el('div', { class: 'card', id: 'c-exc' }, el('h2', {}, '🔄 Währungsumtausch'), el('div', { class: 'mu' }, `1 G = 1 D = 1 P · jederzeit, auch teilweise. Beim Umtausch von P in G oder D fallen ${(st.ex.fees.casino * 100).toFixed(0)} % ans Casino und ${(st.ex.fees.bank * 100).toFixed(0)} % an die Bank an. G in P ist gebührenfrei. ` + `D-Umtausch: noch ${fmt(st.ex.dLeft)} von ${fmt(st.ex.dLimit)} D in dieser Runde (hin und zurück zusammen). ` + (st.ex.los >= 3 ? 'Pokerchips (P) sind freigeschaltet.' : `Pokerchips erst nach 3 LOS-Gehältern (du hast ${st.ex.los}).`)),
+  const exc = el('div', { class: 'card', id: 'c-exc' }, el('h2', {}, '🔄 Währungsumtausch'), el('div', { class: 'mu' }, `1 G = 1 D = 1 P · jederzeit, auch teilweise. Beim Umtausch von P in G oder D fallen ${(st.ex.fees.casino * 100).toFixed(0)} % ans Casino und ${(st.ex.fees.bank * 100).toFixed(0)} % an die Bank an. G in P ist gebührenfrei. ` + `D-Umtausch: noch ${fmt(st.ex.dLeft)} von ${fmt(st.ex.dLimit)} D in dieser Runde (hin und zurück zusammen). ` + (st.ex.los >= 3 ? 'Pokerchips (P) sind freigeschaltet.' : `Pokerchips erst nach 3 LOS-Gehältern (du hast ${st.ex.los}).`) + (st.slot && !st.slot.on ? ' Kein Casino-Besitzer im Spiel: In diesem Spiel gibt es kein Casino.' : '')),
     el('div', { class: 'row', style: 'margin-top:8px' }, FR, el('span', { style: 'flex:0 0 auto' }, '→'), TO), xa, el('button', { class: 'w', onclick: async () => { await withSnd(act('exchange', { from: FR.value, to: TO.value, amount: xa.value }), sTick); xa.value = ''; } }, 'Umtauschen'));
   const stmt = el('div', { class: 'card' }, el('h2', {}, '🧾 Kontoauszug')), mine2 = st.log.filter(e => (e.from === st.me || e.to === st.me) && e.amt).slice(0, 8);
   if (!mine2.length) stmt.append(el('div', { class: 'mu' }, 'Noch keine Buchungen.'));

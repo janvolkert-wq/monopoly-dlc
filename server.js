@@ -475,9 +475,9 @@ const actions = {
     if (me.id !== g.hostId) throw new Err('Nur der Spielleiter', 403);
     if (g.status !== 'lobby') throw new Err('Spiel läuft bereits');
     const n = g.players.length; if (n < 1) return;
-    // VORSCHLAG (noch nicht bestätigt): Bankdirektor ist immer dabei, übrige Rollen zufällig
-    const rest = shuffle(Object.keys(ROLES).filter(r => r !== 'bankdirektor')).slice(0, n - 1);
-    const pool = shuffle(['bankdirektor', ...rest]);
+    // Pflichtrollen: Bankdirektor und Polizeichef sind immer dabei, übrige Rollen zufällig
+    const must = ['bankdirektor', 'polizeichef'].slice(0, n), rest = shuffle(Object.keys(ROLES).filter(r => !must.includes(r))).slice(0, n - must.length);
+    const pool = shuffle([...must, ...rest]);
     shuffle(g.players.slice()).forEach((p, i) => { p.role = pool[i]; });
   },
   start(g, me) {
@@ -485,6 +485,7 @@ const actions = {
     if (g.status !== 'lobby') throw new Err('Spiel läuft bereits');
     if (g.players.length < 4) throw new Err('Mindestens 4 Spieler nötig');
     const miss = g.players.filter(p => !p.role); if (miss.length) throw new Err('Ohne Rolle: ' + miss.map(p => p.name).join(', '));
+    const needR = ['bankdirektor', 'polizeichef'].filter(r => !g.players.some(p => p.role === r)); if (needR.length) throw new Err('Pflichtrolle fehlt: ' + needR.map(r => ROLES[r][0]).join(' und '));
     g.status = 'running'; g.round = 1; g.startedAt = Date.now(); g.bank = { G: BANK_G }; g.accounts = {}; g.log = [];
     g.pending = []; g.casino = null; casinoOf(g);
     for (const p of g.players) { g.accounts[p.id] = { ...START }; g.log.push({ t: Date.now(), type: 'startkapital', from: null, to: p.id, cur: 'G', amt: START.G, note: `+ ${START.D} D, ${START.P} P` }); }
