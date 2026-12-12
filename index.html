@@ -551,7 +551,7 @@ function lobby() {
 }
 
 function game() {
-  const st = S.st, root = $('#app'), me = st.players.find(p => p.id === st.me), r = st.roles[me.role]; let a = root; const secs = {}, sec = k => (a = secs[k] = el('div')), bar = el('div', { class: 'tabs' });
+  const st = S.st, root = $('#app'), me = st.players.find(p => p.id === st.me), r = st.roles[me.role]; let a = root; const secs = {}, sec = k => (a = secs[k] = el('div'), a.dataset.sec = k, a), bar = el('div', { class: 'tabs' });
   switcher(a);
   const ac = st.account, neg = v => v < 0 ? ' neg' : '';
   root.append(el('div', { class: 'sticky' + (st.card.tier ? ' t-' + st.card.tier : '') }, el('div', { class: 'mini' }, el('span', {}, el('i', { class: 'cg' }), fmt(ac.G) + ' G'), el('span', {}, el('i', { class: 'cd' }), fmt(ac.D) + ' D'), el('span', {}, el('i', { class: 'cp' }), fmt(ac.P) + ' P'), tierChip(st.card.tier)), bar));
@@ -842,12 +842,27 @@ function splash() { // Startbildschirm vor der Anmeldung: animierter Börsenchar
   };
   requestAnimationFrame(draw); addEventListener('resize', size); return root;
 }
+const normNode = n => { const c = n.cloneNode(true); (c.querySelectorAll ? c.querySelectorAll('.qrtile') : []).forEach(x => x.innerHTML = ''); return c.outerHTML.replace(/--(rx|ry|gx|gy):[^;"]*;?/g, '').replace(/ style=""/g, ''); }; // Vergleichsform ohne Tilt-Variablen und QR-Inhalt
+function reconcileKids(o, n) { // nur wirklich geänderte Blöcke austauschen; unveränderte bleiben unangetastet (kein Flackern, Animationen laufen weiter)
+  const oc = [...o.children], nc = [...n.children];
+  nc.forEach((c, i) => { const old = oc[i]; if (!old) return o.append(c);
+    if (normNode(old) === normNode(c)) return;
+    if (old.dataset && old.dataset.sec && c.dataset && c.dataset.sec === old.dataset.sec) return reconcileKids(old, c); // Reiter-Inhalt: Karte für Karte vergleichen
+    old.replaceWith(c); });
+  oc.slice(nc.length).forEach(x => x.remove());
+}
 function render() {
   const bar0 = document.querySelector('.sticky .tabs'), chips0 = document.querySelector('.chips'), tx = bar0 ? bar0.scrollLeft : 0, cx = chips0 ? chips0.scrollLeft : 0, y = window.scrollY, top = S.top; S.top = false; // Scrollpositionen merken
-  $('#app').innerHTML = '';
-  if (!S.code && !S.entered && !urlCode && !S.st) return $('#app').append(splash());
-  if (!S.code || !S.st) return S.code ? $('#app').append(el('div', { class: 'card' }, 'Verbinde …')) : home();
-  S.st.status === 'lobby' ? lobby() : S.st.status === 'ended' ? ended() : game();
+  const app = $('#app'), inGame = S.code && S.st && !app.querySelector('.splash');
+  if (!inGame || S.top0) { app.innerHTML = ''; S.top0 = false;
+    if (!S.code && !S.entered && !urlCode && !S.st) return app.append(splash());
+    if (!S.code || !S.st) return S.code ? app.append(el('div', { class: 'card' }, 'Verbinde …')) : home();
+    S.st.status === 'lobby' ? lobby() : S.st.status === 'ended' ? ended() : game();
+  } else { // neu aufbauen in einem unsichtbaren Puffer und nur die Unterschiede in die Seite übernehmen
+    const buf = el('div', { id: 'app' }); app.id = 'app-old'; document.body.append(buf);
+    try { S.st.status === 'lobby' ? lobby() : S.st.status === 'ended' ? ended() : game(); } finally { app.id = 'app'; buf.remove(); }
+    reconcileKids(app, buf);
+  }
   const bar = document.querySelector('.sticky .tabs'), chips = document.querySelector('.chips'); if (bar) bar.scrollLeft = tx; if (chips && !top) chips.scrollLeft = cx;
   if (bar) { const act = bar.querySelector('button:not(.sec)'); if (act) { const l = act.offsetLeft, r = l + act.offsetWidth; if (l < bar.scrollLeft || r > bar.scrollLeft + bar.clientWidth) bar.scrollLeft = Math.max(0, l - 12); } } // aktiven Reiter sichtbar halten
   if (y && !top) window.scrollTo(0, y);
