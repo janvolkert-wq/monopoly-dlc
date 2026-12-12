@@ -567,6 +567,7 @@ let RK_OPEN = false;
 document.head.append(el('style', {}, '.rk summary{display:flex;white-space:nowrap;justify-content:space-between;align-items:center;gap:8px;cursor:pointer;list-style:none}.rk summary::-webkit-details-marker{display:none}.rk[open] summary{margin-bottom:8px}.rk-s{white-space:nowrap;font-size:.88rem}.rk-job{color:var(--ac);margin:4px 0 8px}.rk-h{font-size:.85rem;color:var(--mu);margin-top:8px}.rk ul{margin:4px 0 0;padding-left:18px;color:var(--tx);font-size:.93rem}.rk li{margin:2px 0}'));
 function roleCard(st, me) {
   const k = me.role, h = ROLE_HELP[/^normal/.test(k) ? 'normal' : k]; if (!h) return null;
+  const seenKey = 'mdlc_rk_' + S.code + '_' + me.id; let seen = true; try { seen = !!localStorage.getItem(seenKey); if (!seen) { localStorage.setItem(seenKey, '1'); RK_OPEN = true; } } catch {} // beim ersten Betreten des Spiels einmal aufgeklappt zeigen
   const li = (t, x) => el('div', { class: 'rk-h' }, t, el('ul', {}, x.map(y => el('li', {}, y)))), sal = st.roles[k].salary;
   const others = st.players.filter(p => p.id !== me.id && ROLE_HELP[/^normal/.test(p.role) ? 'normal' : p.role]);
   return el('details', { class: 'card rk', open: RK_OPEN, ontoggle: e => { RK_OPEN = e.target.open; } },
