@@ -373,21 +373,13 @@ function cardEl(o) {
   wrap.append(c); tilt(c); if (o.count) countUp(bal, o.G); return wrap;
 }
 // Kurs-Chart als SVG; Scrubbing per Finger/Maus zeigt Kurs + Ereignis
-function smoothPath(p) { // weiche Kurve ohne Überschwingen (monotone kubische Interpolation), wie in Aktien-Apps
-  const n = p.length; if (n < 3) return 'M' + p.map(q => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join(' L');
-  const d = [], m = []; for (let i = 0; i < n - 1; i++) d.push((p[i + 1][1] - p[i][1]) / (p[i + 1][0] - p[i][0]));
-  m[0] = d[0]; m[n - 1] = d[n - 2]; for (let i = 1; i < n - 1; i++) m[i] = d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2;
-  for (let i = 0; i < n - 1; i++) { if (d[i] === 0) { m[i] = m[i + 1] = 0; continue; } const a = m[i] / d[i], b = m[i + 1] / d[i], s = a * a + b * b; if (s > 9) { const t = 3 / Math.sqrt(s); m[i] = t * a * d[i]; m[i + 1] = t * b * d[i]; } }
-  let r = `M${p[0][0].toFixed(1)},${p[0][1].toFixed(1)}`; for (let i = 0; i < n - 1; i++) { const h = (p[i + 1][0] - p[i][0]) / 3; r += ` C${(p[i][0] + h).toFixed(1)},${(p[i][1] + m[i] * h).toFixed(1)} ${(p[i + 1][0] - h).toFixed(1)},${(p[i + 1][1] - m[i + 1] * h).toFixed(1)} ${p[i + 1][0].toFixed(1)},${p[i + 1][1].toFixed(1)}`; }
-  return r;
-}
 function chartEl(vals, notes, o = {}) {
   const w = o.w || 360, h = o.h || 180, n = vals.length, wrap = el('div', { class: 'chart' }), fv = o.fmtv || (v => v + ' G');
   if (n < 2) { if (!o.small) wrap.append(el('div', { class: 'mu', style: 'padding:30px 0;text-align:center' }, 'Noch keine Kursbewegung – der Verlauf startet mit der ersten Ereigniskarte.')); return wrap; }
   const col = o.col || (vals[n - 1] >= vals[0] ? '#35d391' : '#ff5d6e'), gid = 'g' + (++uid);
   let lo = Math.min(...vals), hi = Math.max(...vals); if (o.base != null) { lo = Math.min(lo, o.base); hi = Math.max(hi, o.base); }
   const sp = (hi - lo) || 1, mn = lo - sp * .12, mx = hi + sp * .12, X = i => i * w / (n - 1), Y = v => 6 + (1 - (v - mn) / (mx - mn)) * (h - 12);
-  const line = smoothPath(vals.map((v, i) => [X(i), Y(v)]));
+  const line = 'M' + vals.map((v, i) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(' L');
   let svg = `<svg viewBox="0 0 ${w} ${h}" aria-hidden="true"><defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".38"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>`;
   if (!o.small) for (let k = 1; k < 4; k++) svg += `<line x1="0" x2="${w}" y1="${(h * k / 4).toFixed(1)}" y2="${(h * k / 4).toFixed(1)}" stroke="rgba(255,255,255,.06)"/>`;
   if (o.base != null && !o.small) svg += `<line x1="0" x2="${w}" y1="${Y(o.base).toFixed(1)}" y2="${Y(o.base).toFixed(1)}" stroke="rgba(255,255,255,.28)" stroke-dasharray="2 4"/><text x="${w - 4}" y="${(Y(o.base) - 5).toFixed(1)}" text-anchor="end" fill="rgba(255,255,255,.5)" font-size="10">Start ${o.base}</text>`;
@@ -554,7 +546,7 @@ function checkSlot() { // Automaten-Animation nur, wenn DU gerade gedreht hast; 
 }
 function showSlot(L) {
   const st = S.st, K = st.slot, now = st.account ? st.account.P : 0, before = now + L.stake - L.win, all = K.fruits;
-  const M = machineEl(K, { reels: null, bal: before, win: 0, btnText: `NOCHMAL · ${L.stake} P`, pull: lv => { pullLever(lv); setTimeout(() => { closeModal(); slotGo(); }, 450); } }), res = el('div', { style: 'min-height:78px;margin-top:10px;text-align:center' });
+  const M = machineEl(K, { reels: null, bal: before, win: 0, btnText: `NOCHMAL · ${L.stake} P`, pull: lv => { pullLever(lv); setTimeout(slotGo, 450); } }), res = el('div', { style: 'min-height:78px;margin-top:10px;text-align:center' });
   M.btn.disabled = true; M.btn.style.opacity = .5; const wrap = el('div', {}, M.root, res, el('button', { class: 'sec w', style: 'margin-top:10px', onclick: closeModal }, 'Schließen'));
   openModal(wrap, 'slotm'); pullLever(M.lever); M.mach.classList.add('go');
   const rnd = () => all[Math.floor(Math.random() * all.length)];
