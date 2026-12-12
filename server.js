@@ -827,7 +827,12 @@ const server = http.createServer(async (req, res) => {
         if (req.method === 'GET' && parts[3] === 'preview') return json(res, 200, { name: g.name, status: g.status, count: g.players.length, max: g.max });
         if (req.method === 'POST' && parts[3] === 'join') {
           const b = await body(req);
-          if (g.status !== 'lobby') throw new Err('Das Spiel hat schon begonnen');
+          if (g.status !== 'lobby') { // laufendes Spiel: mit dem bisherigen Namen wieder beitreten und denselben Charakter zurückbekommen
+            const nm = clean(b.name).toLowerCase(), p = g.players.find(x => !x.bot && x.name.toLowerCase() === nm);
+            if (!p) throw new Err(`Das Spiel läuft schon. Zum Wiedereinstieg bitte deinen bisherigen Namen eingeben (${g.players.filter(x => !x.bot).map(x => x.name).join(', ')}).`);
+            if ([...(clients[g.code] || [])].some(c => c.pid === p.id)) throw new Err(`${p.name} ist gerade noch verbunden. Schließe das alte Fenster oder warte kurz und versuche es nochmal.`);
+            return json(res, 200, { code: g.code, token: p.token });
+          }
           if (g.players.length >= g.max) throw new Err('Die Lobby ist voll');
           const p = addPlayer(g, b.name); broadcast(g); return json(res, 200, { code: g.code, token: p.token });
         }

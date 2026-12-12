@@ -326,10 +326,15 @@ function showTierUp(t) {
   confetti(t.id === 'black' ? ['#e0bb6a', '#fff1c0', '#7a5b1c', '#ffffff'] : t.id === 'platin' ? ['#cfe0ff', '#ffffff', '#b98cff', '#8f9cb6'] : ['#ffe9a0', '#e8bb4c', '#fff', '#b8821c']);
 }
 
+function rememberGame() { // alle Spiele merken, damit man sie unten auf der Startseite wieder öffnen kann
+  const st = S.st; if (!st || !S.code) return; const me = st.players.find(p => p.id === st.me); if (!me) return; const key = S.code + S.token + me.name + st.name + st.status; if (S.remKey === key) return; S.remKey = key;
+  let L = []; try { L = JSON.parse(localStorage.getItem('mdlc_games')) || []; } catch { } L = L.filter(x => x.c !== S.code);
+  L.unshift({ c: S.code, t: S.token, name: me.name, game: st.name, ts: Date.now() }); localStorage.setItem('mdlc_games', JSON.stringify(L.slice(0, 8)));
+}
 function connect() {
   S.es?.close();
   const es = S.es = new EventSource(`/api/games/${S.code}/events?token=${S.token}`);
-  es.onmessage = m => { S.st = JSON.parse(m.data); try { checkMarket(); checkTier(); checkSlot(); } catch (e) { console.error(e); } if (/^(INPUT|SELECT)$/.test(document.activeElement.tagName)) S.dirty = true; else render(); }; // Eingaben nicht wegrendern
+  es.onmessage = m => { S.st = JSON.parse(m.data); try { rememberGame(); checkMarket(); checkTier(); checkSlot(); } catch (e) { console.error(e); } if (/^(INPUT|SELECT)$/.test(document.activeElement.tagName)) S.dirty = true; else render(); }; // Eingaben nicht wegrendern
   es.addEventListener('kicked', () => { showErr('Du wurdest aus der Lobby entfernt.'); clearSession(); });
   es.onerror = () => { if (es.readyState === 2) { showErr('Verbindung verloren – Spiel nicht mehr gefunden.'); clearSession(); } };
 }
@@ -349,8 +354,17 @@ function home() {
     el('button', { class: 'w', onclick: async () => { try { const r = await api('/games', 'POST', { name: n.value, hostName: h.value, max: mx.value }); saveSession(r.code, r.token, true); history.replaceState(null, '', '/'); connect(); } catch (e) { showErr(e.message); } } }, 'Spiel erstellen')));
   if (!urlCode) {
     const c = el('input', { maxlength: 6, placeholder: 'Spielcode', style: 'text-transform:uppercase' }), nm = el('input', { maxlength: 20, placeholder: 'Dein Name' });
-    a.append(el('div', { class: 'card' }, el('h2', {}, 'Mit Code beitreten'), c, el('label', {}, 'Dein Name'), nm, el('button', { class: 'w sec', onclick: () => join(c.value.trim(), nm.value) }, 'Beitreten')));
+    a.append(el('div', { class: 'card' }, el('h2', {}, 'Mit Code beitreten'), el('div', { class: 'mu' }, 'Läuft das Spiel schon, gib deinen bisherigen Namen ein, dann bekommst du deinen Charakter zurück.'), c, el('label', {}, 'Dein Name'), nm, el('button', { class: 'w sec', onclick: () => join(c.value.trim(), nm.value) }, 'Beitreten')));
   }
+  savedGames(a);
+}
+function savedGames(a) {
+  let L = []; try { L = JSON.parse(localStorage.getItem('mdlc_games')) || []; } catch { } if (!L.length) return;
+  const box = el('div', { class: 'card' }, el('h2', {}, '🔁 Deine Spiele'), el('div', { class: 'mu' }, 'Tippe auf ein Spiel, um mit deinem Charakter weiterzumachen.')); a.append(box);
+  const drop = c => { localStorage.setItem('mdlc_games', JSON.stringify((JSON.parse(localStorage.getItem('mdlc_games')) || []).filter(x => x.c !== c))); render(); };
+  L.forEach(x => { const stat = el('span', { class: 'mu' }, '…'), row = el('div', { class: 'pl', style: 'display:flex;align-items:center;gap:8px;justify-content:space-between' }, el('div', {}, el('b', {}, x.game || 'Spiel'), el('div', { class: 'mu' }, `Code ${x.c} · als ${x.name} · `, stat)),
+      el('div', { class: 'row', style: 'flex:0 0 auto;margin:0' }, el('button', { style: 'margin:0;padding:8px 12px', onclick: () => { saveSession(x.c, x.t); history.replaceState(null, '', '/'); connect(); } }, 'Beitreten'), el('button', { class: 'sec', style: 'margin:0;padding:8px 10px', title: 'Entfernen', onclick: () => drop(x.c) }, '✕')));
+    box.append(row); api(`/games/${x.c}/preview`).then(p => { stat.textContent = p.status === 'lobby' ? 'Lobby' : p.status === 'ended' ? 'beendet' : 'läuft'; stat.style.color = p.status === 'running' ? '#35d391' : ''; }).catch(e => { if (/gefunden|existiert/i.test(e.message)) { row.remove(); drop(x.c); } else stat.textContent = 'offline?'; }); });
 }
 async function join(code, name) { try { const r = await api(`/games/${code}/join`, 'POST', { name }); saveSession(r.code, r.token); history.replaceState(null, '', '/'); connect(); } catch (e) { showErr(e.message); } }
 
