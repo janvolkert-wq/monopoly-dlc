@@ -172,7 +172,7 @@ function execVerdict(g, c, v) {
 // ---- Immobilien (nur Makler): eigener Markt mit 10 Angeboten; öffentliche Ereignisse wirken NICHT darauf ----
 const EST_TYPES = [['Kleine Wohnung', 900, 'wohnung'], ['Altbau-Wohnung', 1400, 'wohnung'], ['Lagerhalle', 1800, 'gewerbe'], ['Reihenhaus', 2200, 'haus'], ['Gewerbeladen', 2600, 'gewerbe'], ['Bauernhof', 2800, 'haus'], ['Einfamilienhaus', 3200, 'haus'], ['Ferienhaus', 3600, 'haus'], ['Stadtvilla', 4800, 'haus'], ['Mehrfamilienhaus', 5200, 'haus']];
 const EST_STREETS = ['Gartenstraße', 'Bahnhofstraße', 'Lindenallee', 'Marktplatz', 'Am Hafen', 'Schulweg', 'Birkenweg', 'Hauptstraße', 'Mühlenweg', 'Rosenhof', 'Uferpromenade', 'Industrieweg'];
-const EST_EXTRAS = { garage: { n: 'Garage anbauen', c: .10, v: .072, k: ['haus'], min: 40 }, einlieger: { n: 'Einliegerwohnung ausbauen', c: .26, v: .19, k: ['haus'], min: 60 }, balkon: { n: 'Balkon / Terrasse', c: .05, v: .035, k: ['wohnung', 'haus'], min: 30 }, solar: { n: 'Solaranlage', c: .12, v: .085, k: ['haus', 'gewerbe'], min: 40 }, garten: { n: 'Garten anlegen', c: .04, v: .028, k: ['haus'], min: 30 }, lager: { n: 'Lagererweiterung', c: .14, v: .10, k: ['gewerbe'], min: 50 }, aufzug: { n: 'Aufzug & Modernisierung', c: .15, v: .105, k: ['wohnung'], min: 50 } };
+const EST_EXTRAS = { garage: { n: 'Garage anbauen', c: .10, v: 0.115, k: ['haus'], min: 40 }, einlieger: { n: 'Einliegerwohnung ausbauen', c: .26, v: 0.299, k: ['haus'], min: 60 }, balkon: { n: 'Balkon / Terrasse', c: .05, v: 0.0575, k: ['wohnung', 'haus'], min: 30 }, solar: { n: 'Solaranlage', c: .12, v: 0.138, k: ['haus', 'gewerbe'], min: 40 }, garten: { n: 'Garten anlegen', c: .04, v: 0.046, k: ['haus'], min: 30 }, lager: { n: 'Lagererweiterung', c: .14, v: 0.161, k: ['gewerbe'], min: 50 }, aufzug: { n: 'Aufzug & Modernisierung', c: .15, v: 0.1725, k: ['wohnung'], min: 50 }  }; // Ausbau-Wert ≈ 115 % der Kosten (vorher ca. 70 %), dazu mehr Miete
 const EST_MAX = 6, EST_BUY_TAX = .03, EST_SELL_TAX = .05, EST_RENT = .04, EST_COST = .007, EST_VACANT = 0, EST_RENO_K = .003;
 const estVal = p => Math.round(p.base * (0.5 + 0.5 * p.cond / 100) * p.loc + p.extras.reduce((n, x) => n + EST_EXTRAS[x].v * p.base, 0) * p.loc);
 const estRenoCost = (p, to) => Math.round(p.base * EST_RENO_K * (to - p.cond) * (0.6 + (p.cond + to) / 200));
@@ -291,8 +291,9 @@ const CAREER = (() => { const out = [], order = ['once', 'temp', 'perm', 'loyal'
     if (k === 'cur') out.push({ id, t: c[0], d: `Beim nächsten LOS erhältst du zusätzlich ${c[2]} ${c[1]}.`, fx: [{ k, cur: c[1], amt: c[2] }] }); } } return out; })();
 DECKS.karriere = CAREER;
 function careerState(g, pid) { const c = ((g.career ||= {})[pid] ||= { perm: 0, temp: [], next: [], mult: [], nextCur: [], delayed: [] }); c.earned ||= { shortG: 0, shortD: 0, shortP: 0, longG: 0 }; return c; }
+const bankSalary = B => B > 500000 ? 1500 : B > 200000 ? 800 : B > 150000 ? 600 : B > 110000 ? 500 : B >= 50000 ? 400 : B >= 10000 ? 300 : B > 0 ? 100 : 50; // Bankdirektor: Gehalt hängt von der Bankreserve ab
 function baseSalary(g, pid) { // Casino-Besitzer: Gehalt hängt vom Casino-Konto ab (im Minus 20 G, ab 30.000 P 700 G, ab 50.000 P 1000 G, sonst 500 G)
-  const r = roleOf(g, pid); if (r !== 'casino') return ROLES[r][1]; const P = casinoOf(g).P; return P < 0 ? 20 : P >= 50000 ? 1000 : P >= 30000 ? 700 : 500;
+  const r = roleOf(g, pid); if (r === 'bankdirektor') return bankSalary(g.bank.G); if (r !== 'casino') return ROLES[r][1]; const P = casinoOf(g).P; return P < 0 ? 20 : P >= 50000 ? 1000 : P >= 30000 ? 700 : 500;
 }
 function losPay(g, pid, dry) { // Gehalt bei LOS inkl. aller Karriere-Effekte; dry = nur Vorschau, nichts verbrauchen
   const base = baseSalary(g, pid), c = dry ? JSON.parse(JSON.stringify(careerState(g, pid))) : careerState(g, pid), n = ((g.los || {})[pid] || 0) + 1; let G = base, D = 0, P = 0; const parts = [`Gehalt ${base}`];
@@ -368,7 +369,7 @@ function view(g, pid) {
     career: me && ['normal1', 'normal2'].includes(me.role) ? (() => { const c = careerState(g, pid), base = ROLES[me.role][1]; return { done: !!g.careerDone, earned: c.earned, base, finalSalary: base + c.perm, used: !!usedMap(g, pid).career, last: (g.lastCareer || {})[pid] || null, perm: c.perm, temp: c.temp, next: c.next, mult: c.mult, nextCur: c.nextCur, delayed: c.delayed.map(d => ({ ...d, in: d.atLos - ((g.los || {})[pid] || 0) })), left: (g.decks || {}).karriere?.length ?? CAREER.length, total: CAREER.length }; })() : null,
     estate: me && me.role === 'makler' ? (() => { const e = estateOf(g); return { max: EST_MAX, rent: EST_RENT, vacant: EST_VACANT, cost: EST_COST, buyTax: EST_BUY_TAX, sellTax: EST_SELL_TAX, last: e.lastTick || null, extrasAll: Object.fromEntries(Object.entries(EST_EXTRAS).map(([k, x]) => [k, x.n])),
       open: e.open.map(p => ({ id: p.id, name: p.name, type: p.type, base: p.base, cond: p.cond, ask: p.ask, tax: Math.round(p.ask * EST_BUY_TAX) })),
-      mine: e.mine.map(p => ({ id: p.id, name: p.name, type: p.type, base: p.base, cond: p.cond, loc: p.loc, value: estVal(p), net: estNet(p), rent: p.rent, build: p.build, extras: p.extras, paid: p.paid, reno: [10, 25, 50, 100].map(d => p.cond + d > 100 ? 100 : p.cond + d).filter((v, i, a) => v > p.cond && a.indexOf(v) === i).map(to => ({ to, cost: estRenoCost(p, to) })), opts: Object.entries(EST_EXTRAS).filter(([k, x]) => x.k.includes(p.kind) && !p.extras.includes(k)).map(([k, x]) => ({ k, n: x.n, cost: Math.round(p.base * x.c), min: x.min, ok: p.cond >= x.min })) })) }; })() : null,
+      mine: e.mine.map(p => ({ id: p.id, name: p.name, type: p.type, base: p.base, cond: p.cond, loc: p.loc, value: estVal(p), net: estNet(p), rent: p.rent, build: p.build, extras: p.extras, paid: p.paid, reno: [10, 25, 50, 100].map(d => p.cond + d > 100 ? 100 : p.cond + d).filter((v, i, a) => v > p.cond && a.indexOf(v) === i).map(to => ({ to, cost: estRenoCost(p, to) })), opts: Object.entries(EST_EXTRAS).filter(([k, x]) => x.k.includes(p.kind) && !p.extras.includes(k)).map(([k, x]) => ({ k, n: x.n, cost: Math.round(p.base * x.c), gain: Math.round(x.v * p.base * p.loc), min: x.min, ok: p.cond >= x.min })) })) }; })() : null,
     fines: (g.fines || []).filter(f => f.target === pid || f.by === pid).slice(-10).reverse().map(f => ({ id: f.id, by: f.by, target: f.target, cat: f.cat, amt: f.amt, reason: f.reason, objected: f.objected, refunded: !!f.refunded })), policeMax: POLICE_MAX,
     meta: { contractTypes: CONTRACT_TYPES, cats: CASE_CATS, verdicts: VERDICTS },
     contracts: (g.contracts || []).filter(c => c.parties.includes(pid)).slice(-20).reverse().map(c => ({ id: c.id, type: c.type, title: c.title, text: c.text, parties: c.parties.map(p => ({ pid: p, ok: !!c.accepted[p] })), amount: c.amount, payer: c.payer, payee: c.payee, broker: c.broker, status: c.status, ended: Object.keys(c.ended).length, myEnd: !!c.ended[pid], myOk: !!c.accepted[pid] })),
@@ -377,7 +378,7 @@ function view(g, pid) {
     bankrupt: (g.bankrupt || []).filter(x => x.status !== 'abgelehnt'),
     final: g.status === 'ended' ? g.final : null, property: g.status === 'running' && pid === g.hostId ? (g.property || {}) : null,
     parking: g.status === 'running' ? (g.freepark || { G: 0 }).G : 0,
-    payouts: (g.payouts || []).filter(r => r.pid === pid || approverId(g, r.pid) === pid).map(r => ({ id: r.id, pid: r.pid, source: r.source, amount: r.amount, note: r.note, canDecide: approverId(g, r.pid) === pid })),
+    bigPay: BIG_PAY, payouts: (g.payouts || []).filter(r => r.pid === pid || r.by === pid || apprOf(g, r) === pid).map(r => ({ id: r.id, pid: r.pid, by: r.by || null, cur: r.cur || 'G', source: r.source, amount: r.amount, note: r.note, canDecide: apprOf(g, r) === pid, apprName: (g.players.find(p => p.id === apprOf(g, r)) || {}).name })),
     bank: me?.role === 'bankdirektor' ? g.bank : null,
     log: g.status === 'running' && me ? g.log.filter(l => (me.role === 'bankdirektor' && !['aktienkauf', 'aktienverkauf', 'dividende', 'automat_einsatz', 'automat_gewinn', 'casino_auszahlung', 'casino_einzahlung', 'immobilien', 'immobilienkauf', 'immobilienverkauf'].includes(l.type)) || l.from === pid || l.to === pid).slice(-60).reverse().map(l => l.privNote && l.from !== pid && l.to !== pid ? { ...l, privNote: undefined } : l) : [],
     roles: Object.fromEntries(Object.entries(ROLES).map(([k, v]) => [k, { name: v[0], salary: v[1] }])),
@@ -430,6 +431,14 @@ function approverId(g, reqPid) { // Bankdirektor bestätigt; seine eigenen Angel
   return g.players.find(p => p.role === 'polizeichef')?.id || (g.hostId !== reqPid ? g.hostId : undefined); // Polizeichef; ohne Polizeichef: Spielleiter
 }
 const parkOf = g => (g.freepark ||= { G: 0 });
+const BIG_PAY = 1000; // ab dieser Summe (je Empfänger zwischen zwei seiner LOS) braucht eine Auszahlung des Bankdirektors die Freigabe des Polizeichefs
+function bigPayAppr(g, recip) { // Freigabe: Polizeichef; ist er selbst Empfänger: Spielleiter (wenn nicht Bankdirektor), sonst ein unbeteiligter Spieler
+  const bank = g.players.find(p => p.role === 'bankdirektor'), pol = g.players.find(p => p.role === 'polizeichef');
+  if (pol && pol.id !== recip) return pol.id; if (g.hostId !== recip && g.hostId !== bank?.id) return g.hostId;
+  return g.players.find(p => p.id !== recip && p.id !== bank?.id)?.id;
+}
+function paidSoFar(g, recip) { const n = (g.los || {})[recip] || 0, r = ((g.bankPaid ||= {})[recip] ||= { los: n, sum: 0 }); if (r.los !== n) { r.los = n; r.sum = 0; } return r; }
+const apprOf = (g, r) => r.appr || approverId(g, r.pid);
 function trade(g, me, b, buy) { // Investor-„Gebührenfrei“ wird nur verbraucht, wenn es bei diesem Handel Steuer spart, sonst bleibt es für den nächsten
   if (g.status !== 'running') throw new Err('Spiel läuft nicht');
   const st = stocksOf(g), co = COMPANIES.find(c => c[0] === b.co), q = Number(b.qty);
@@ -643,17 +652,18 @@ const actions = {
     if (!p) throw new Err('Spieler nicht gefunden'); if (!Number.isInteger(amt) || amt <= 0) throw new Err('Ungültiger Betrag'); if (!note) throw new Err('Begründung ist Pflicht');
     if (parkOf(g).G < amt) throw new Err('Nicht genug in der Frei-Parken-Kasse');
     if (p.id === me.id) { if (!approverId(g, me.id)) throw new Err('Kein Polizeichef/Spielleiter für die Freigabe vorhanden'); (g.payouts ||= []).push({ id: rid(3), pid: me.id, source: 'parking', amount: amt, note, t: Date.now() }); return; }
-    parkOf(g).G -= amt; g.accounts[p.id].G += amt; g.log.push({ t: Date.now(), type: 'freiparken_auszahlung', from: null, to: p.id, cur: 'G', amt, note, by: me.id });
+    const ps = paidSoFar(g, p.id), ap = bigPayAppr(g, p.id); if (ap && ps.sum + amt >= BIG_PAY) { (g.payouts ||= []).push({ id: rid(3), pid: p.id, by: me.id, appr: ap, source: 'parking', cur: 'G', amount: amt, note, t: Date.now() }); return; }
+    ps.sum += amt; parkOf(g).G -= amt; g.accounts[p.id].G += amt; g.log.push({ t: Date.now(), type: 'freiparken_auszahlung', from: null, to: p.id, cur: 'G', amt, note, by: me.id });
   },
   payoutDecision(g, me, b) {
     const r = (g.payouts || []).find(x => x.id === b.requestId); if (!r) throw new Err('Freigabe-Anfrage nicht gefunden');
-    if (approverId(g, r.pid) !== me.id) throw new Err('Du darfst das nicht freigeben', 403);
+    if (apprOf(g, r) !== me.id) throw new Err('Du darfst das nicht freigeben', 403);
     g.payouts = g.payouts.filter(x => x !== r);
     if (!b.approve) { g.log.push({ t: Date.now(), type: 'freigabe_abgelehnt', from: null, to: r.pid, cur: 'G', amt: r.amount, note: r.note, by: me.id }); return; }
     const park = r.source === 'parking', pool = park ? parkOf(g) : g.bank;
-    if (pool.G < r.amount) throw new Err(park ? 'Nicht genug in der Frei-Parken-Kasse' : 'Bankreserve reicht nicht');
-    pool.G -= r.amount; g.accounts[r.pid].G += r.amount;
-    g.log.push({ t: Date.now(), type: park ? 'freiparken_auszahlung' : 'bank_auszahlung', from: null, to: r.pid, cur: 'G', amt: r.amount, note: r.note + ' · freigegeben', by: me.id });
+    const cur = r.cur || 'G'; if (cur === 'G' && pool.G < r.amount) throw new Err(park ? 'Nicht genug in der Frei-Parken-Kasse' : 'Bankreserve reicht nicht');
+    if (cur === 'G') pool.G -= r.amount; g.accounts[r.pid][cur] += r.amount; if (r.by) paidSoFar(g, r.pid).sum += r.amount;
+    g.log.push({ t: Date.now(), type: park ? 'freiparken_auszahlung' : 'bank_auszahlung', from: null, to: r.pid, cur, amt: r.amount, note: r.note + ' · freigegeben', by: me.id });
   },
   // ---- Rollenfähigkeiten (einmal pro eigener Runde / pro Spiel) ----
   investorPeek(g, me) {
@@ -908,6 +918,7 @@ const actions = {
     }
     const pay = b.dir === 'pay';
     if (pay && b.cur === 'G' && g.bank.G < amt) throw new Err('Bankreserve reicht nicht');
+    if (pay) { const ps = paidSoFar(g, p.id), ap = bigPayAppr(g, p.id); if (ap && ps.sum + amt >= BIG_PAY) { (g.payouts ||= []).push({ id: rid(3), pid: p.id, by: me.id, appr: ap, source: 'bank', cur: b.cur, amount: amt, note, t: Date.now() }); return; } ps.sum += amt; }
     if (!pay && g.accounts[p.id][b.cur] < amt) throw new Err('Spieler hat nicht genug');
     g.accounts[p.id][b.cur] += pay ? amt : -amt; if (b.cur === 'G') g.bank.G += pay ? -amt : amt;
     g.log.push({ t: Date.now(), type: pay ? 'bank_auszahlung' : 'bank_einzug', from: pay ? null : p.id, to: pay ? p.id : null, cur: b.cur, amt, note, by: me.id });
