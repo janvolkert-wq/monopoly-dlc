@@ -90,6 +90,11 @@ input[type=checkbox]{width:22px;height:22px;flex:0 0 auto;padding:0;accent-color
 @keyframes fing{0%{opacity:0;transform:translate(70px,60px) rotate(-8deg)}40%{opacity:1;transform:translate(0,0)}70%{opacity:1;transform:translate(0,0)}82%{opacity:1;transform:translate(0,3px) scale(.86)}100%{opacity:1;transform:translate(0,0)}}
 @keyframes press{50%{transform:scale(.95);filter:brightness(1.25)}}
 @keyframes dres{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+.inv{text-align:center}.inv .code{margin:4px 0 12px}
+.qrtile{display:inline-block;padding:14px;border-radius:20px;background:#fff;box-shadow:0 0 0 3px rgba(224,187,106,.7),0 18px 50px -10px rgba(224,187,106,.45);animation:qrp 3s ease-in-out infinite}.qrtile img,.qrtile canvas{display:block;border-radius:6px}
+@keyframes qrp{50%{box-shadow:0 0 0 3px rgba(224,187,106,1),0 18px 60px -6px rgba(224,187,106,.7)}}
+.inv .seats{display:inline-block;margin:12px 0 4px;padding:5px 14px;border-radius:99px;background:rgba(53,211,145,.14);border:1px solid rgba(53,211,145,.45);color:#35d391;font-weight:700;font-size:.9rem}
 .news{padding:8px 0;border-top:1px solid var(--bd);font-size:.9rem}
 .up{color:#35d391;font-weight:700}.dn{color:#ff5d6e;font-weight:700}.neg{color:#ff8f9b}
 .sticky{position:sticky;top:0;z-index:20;background:rgba(7,10,18,.8);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);margin:0 -16px 6px;padding:8px 16px 2px;border-bottom:1px solid var(--bd)}
@@ -425,14 +430,20 @@ function switcher(a) { // Testmodus: Spielleiter wechselt zwischen sich und den 
   const sel = el('select', { onchange: e => { S.code && (S.token = e.target.value, localStorage.setItem('mdlc', JSON.stringify({ c: S.code, t: S.token })), S.st = null, connect(), render()); } }, opts.map(o => el('option', { value: o.token }, '🧪 Spielen als: ' + o.name)));
   sel.value = S.token; a.append(el('div', { class: 'card' }, sel));
 }
+function inviteBody(st, size) { // Einladung: Code, QR-Code zum Scannen, Teilen- und Kopieren-Button
+  const link = el('div', { class: 'mu', style: 'word-break:break-all;margin-top:10px;font-size:.8rem' }, 'Link wird erstellt …'), tile = el('div', { class: 'qrtile' }), free = st.max - st.players.length;
+  const shareTxt = `Komm in mein Wirtschaftswunder-Spiel „${st.name}“! Code: ${st.code}`;
+  joinUrl().then(u => { link.textContent = u + (/^http:\/\/(localhost|127)/.test(u) ? ' ⚠ nur lokal erreichbar' : ''); if (window.QRCode) new QRCode(tile, { text: u, width: size, height: size, colorDark: '#000000', colorLight: '#ffffff' }); else { tile.style.padding = '10px'; tile.style.color = '#222'; tile.style.maxWidth = size + 'px'; tile.textContent = 'QR-Code braucht Internet. Nutze Link oder Code.'; } });
+  const copy = async () => { const u = await joinUrl(); try { await navigator.clipboard.writeText(u); link.textContent = u + ' ✓ kopiert'; } catch { prompt('Link kopieren:', u); } };
+  const share = async () => { const u = await joinUrl(); if (navigator.share) { try { await navigator.share({ title: 'Wirtschaftswunder DLC', text: shareTxt, url: u }); } catch { } } else copy(); };
+  return el('div', { class: 'inv' }, el('div', { class: 'mu' }, 'Spielcode'), el('div', { class: 'code' }, st.code), tile,
+    st.status === 'lobby' ? el('div', {}, el('span', { class: 'seats' }, free > 0 ? `🟢 ${st.players.length}/${st.max} Spieler · noch ${free} ${free === 1 ? 'Platz' : 'Plätze'} frei` : `${st.players.length}/${st.max} Spieler · Lobby voll`)) : el('div', { class: 'mu', style: 'margin-top:8px' }, 'Wer schon mitgespielt hat, kommt mit Code und seinem Namen wieder rein.'),
+    link, el('div', { class: 'row', style: 'margin-top:10px' }, el('button', { onclick: share }, '📤 Freunde einladen'), el('button', { class: 'sec', onclick: copy }, 'Link kopieren')));
+}
 function lobby() {
   const st = S.st, a = $('#app'), isHost = st.me === st.hostId, miss = st.players.filter(p => !p.role).length;
   switcher(a);
-  const card = el('div', { class: 'card' }, el('h2', {}, st.name), el('div', { class: 'mu' }, 'Spielcode'), el('div', { class: 'code' }, st.code));
-  const link = el('div', { class: 'mu' }, 'Link wird erstellt …'), qr = el('div', { id: 'qr' });
-  joinUrl().then(u => { link.textContent = u; if (window.QRCode) new QRCode(qr, { text: u, width: 180, height: 180 }); else qr.textContent = 'QR-Code braucht Internet (Bibliothek konnte nicht geladen werden). Link oder Code nutzen.';
-    if (/^http:\/\/(localhost|127)/.test(u)) link.textContent += ' ⚠ Server ist nur lokal erreichbar'; });
-  card.append(qr, link, el('button', { class: 'sec w', onclick: async () => { const u = await joinUrl(); try { await navigator.clipboard.writeText(u); showErr(''); link.textContent = u + ' ✓ kopiert'; } catch { prompt('Link kopieren:', u); } } }, 'Link kopieren'));
+  const card = el('div', { class: 'card' }, el('h2', { style: 'text-align:center' }, st.name), inviteBody(st, 200));
   const list = el('div', { class: 'card' }, el('h2', {}, `Spieler ${st.players.length}/${st.max}`));
   for (const p of st.players) {
     const row = el('div', { class: 'pl' }, el('div', {}, el('span', { class: 'dot' + (p.online ? ' on' : '') }), p.name, p.id === st.hostId ? el('span', { class: 'tag' }, 'Spielleiter') : '', p.id === st.me ? el('span', { class: 'tag' }, 'Du') : '', p.bot ? el('span', { class: 'tag', style: 'background:#888' }, 'Test') : ''));
@@ -653,6 +664,7 @@ function game() {
   }
   // ---- Spiel: Fähigkeiten, Infos, Nachrichten, Mitspieler, Ende ----
   sec('spiel');
+  a.append(el('button', { class: 'sec w', onclick: () => openModal(el('div', {}, el('h2', { style: 'text-align:center' }, st.name), inviteBody(st, 220), el('button', { class: 'sec w', onclick: closeModal }, 'Schließen'))) }, '📲 Einladung & QR-Code'));
   if (me.role === 'investor' || me.role === 'journalist') {
     const fc2 = el('div', { class: 'card' }, el('h2', {}, `Fähigkeiten – ${r.name}`), el('div', { class: 'mu' }, `Deine Runde ${st.rnd} (neue Runde mit deinem nächsten bestätigten LOS)`));
     if (me.role === 'investor') { const sel = el('select', {}, st.stocks.companies.map(c => el('option', { value: c.id }, c.name)), el('option', { value: 'market' }, 'Marktstimmung (gesamt)'));
