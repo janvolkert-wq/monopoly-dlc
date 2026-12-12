@@ -293,7 +293,7 @@ function applyCard(g, card, deckKey, ctx) {
       for (const id of ids) st.prices[id] = clampPrice(st, id, st.prices[id] * (1 + f.pct / 100)); notes.push(`${ids.map(coName).join(', ')} ${f.pct > 0 ? '+' : ''}${f.pct} %`); st.hist.push({ p: { ...st.prices }, e: `${card.t}: ${ids.map(coName).join(', ')} ${f.pct > 0 ? '+' : ''}${f.pct} %` }); st.hist = st.hist.slice(-300); st.seq = (st.seq || 0) + 1; }
     else if (f.k === 'bank') g.bank.G += f.amt;
     else if (f.k === 'casinoP') { if (g.players.some(p => p.role === 'casino')) { const c = casinoOf(g); c.P += f.amt; c.log.push({ t: Date.now(), type: 'einzahlung', amt: f.amt, note: f.note }); notes.push(`Casino-Konto +${f.amt} P`); } }
-    else if (f.k === 'race') { if (g.players.some(p => p.role === 'casino')) { raceSettle(g); if (!g.race || g.race.status === 'done') { g.race = raceNew(); notes.push('Pferderennen ist offen – jetzt wetten!'); } } }
+    else if (f.k === 'race') { if (g.players.some(p => p.role === 'casino')) { raceSettle(g); if (casinoOf(g).P < 0) notes.push('Kein Rennen: das Casino-Konto ist im Minus'); else if (!g.race || g.race.status === 'done') { g.race = raceNew(); notes.push('Pferderennen ist offen – jetzt wetten!'); } } }
     else if (f.k === 'market') { const m = (g.market ||= { closed: false, offers: [] }); if (f.v === 'close') m.closed = true; if (f.v === 'open') { m.closed = false; } if (f.v === 'boom') m.boom = true; }
     else if (f.k === 'reset') { const p = g.players.find(x => x.role === f.role); if (p && g.used?.[p.id]) delete g.used[p.id][f.ability]; }
     else if (f.k === 'tip') { const id = shuffle(COMPANIES.filter(c => !isStartup(c[0])).map(c => c[0]))[0]; prepDeck(st); const rest = st.deck.map(i => CARDS[i]).filter(c => c.all || c.co === id); addSecret(g, target.id, `Tipp ${coName(id)}: Kurs ${st.prices[id]} G. Im Kartenstapel noch ${rest.filter(c => c.pct > 0 || c.div).length} positive und ${rest.filter(c => c.pct < 0).length} negative Karten für diese Firma.`); }
@@ -637,7 +637,7 @@ const actions = {
   },
   raceOpen(g, me) {
     if (g.status !== 'running') throw new Err('Spiel läuft nicht'); if (me.role !== 'casino') throw new Err('Nur der Casino-Besitzer öffnet Pferderennen', 403); raceSettle(g);
-    if (g.race && g.race.status !== 'done') throw new Err('Es läuft schon ein Rennen'); g.race = raceNew(); news(g, '🏇 Das Casino öffnet ein Pferderennen – jetzt im Casino-Reiter wetten!');
+    if (g.race && g.race.status !== 'done') throw new Err('Es läuft schon ein Rennen'); if (casinoOf(g).P < 0) throw new Err('Das Casino-Konto ist im Minus – erst wieder P einzahlen, dann kann ein neues Rennen starten'); g.race = raceNew(); news(g, '🏇 Das Casino öffnet ein Pferderennen – jetzt im Casino-Reiter wetten!');
   },
   raceBet(g, me, b) {
     const r = g.race; if (!r || r.status !== 'open') throw new Err('Gerade ist kein Rennen offen für Wetten'); if (me.role === 'casino') throw new Err('Der Casino-Besitzer darf nicht mitwetten', 403);
