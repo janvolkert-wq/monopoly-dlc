@@ -220,6 +220,48 @@ h2,.wbig,.ixn,.tu-title,.pod-t,.pod-v{font-family:'WW Playfair',Georgia,serif;fo
 .pod-n{font-weight:800;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pod-r{font-size:.75rem;color:var(--mu)}.pod-v{font-size:1.05rem;color:#f0d283;margin:2px 0 6px}
 .pod-b{width:100%;border-radius:12px 12px 4px 4px;display:grid;place-items:center;font-family:'WW Cinzel',serif;font-size:1.6rem;color:rgba(255,255,255,.18);border:1px solid rgba(224,187,106,.3);background:linear-gradient(180deg,rgba(224,187,106,.28),rgba(224,187,106,.06))}
 .p1 .pod-b{height:110px;background:linear-gradient(180deg,rgba(240,210,131,.45),rgba(224,187,106,.08))}.p2 .pod-b{height:78px}.p3 .pod-b{height:58px}.pod-c.me .pod-n{color:#f0d283}
+/* ---------- Automat 2.0: drei sichtbare Reihen, Walzen-Wölbung, Lichtlauf, Gewinn-Show ---------- */
+.reel{height:162px;max-width:58px;background:linear-gradient(90deg,#d9d2ea,#fff 22%,#fff 78%,#d9d2ea);box-shadow:inset 0 0 12px rgba(0,0,0,.5)}
+.strip>div{height:54px;flex:0 0 54px;font-size:1.85rem;filter:drop-shadow(0 2px 1px rgba(0,0,0,.25))}
+.reel::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:1;background:linear-gradient(180deg,rgba(10,4,25,.78) 0%,rgba(10,4,25,.18) 26%,rgba(255,255,255,0) 40%,rgba(255,255,255,0) 60%,rgba(10,4,25,.18) 74%,rgba(10,4,25,.78) 100%)}
+.reel.spin .strip{animation:kick .16s ease-out,roll .22s linear .16s infinite;filter:blur(1.6px)}
+@keyframes kick{0%{transform:translateY(0)}60%{transform:translateY(14px)}100%{transform:translateY(0)}}
+.reel.stop .strip{animation:rstop2 .45s cubic-bezier(.25,1.6,.45,1)}
+@keyframes rstop2{0%{transform:translateY(-70px)}100%{transform:none}}
+.reel.hit{background:linear-gradient(90deg,#d9d2ea,#fff 22%,#fff 78%,#d9d2ea);box-shadow:inset 0 0 12px rgba(0,0,0,.5);animation:none}
+.reel.hit .strip>div:nth-child(2){position:relative;z-index:2;animation:sym .55s ease-in-out infinite alternate}
+.reel.hit::before{content:"";position:absolute;left:2px;right:2px;top:54px;height:54px;border-radius:8px;z-index:2;pointer-events:none;box-shadow:inset 0 0 0 3px #ffd24a,0 0 18px 4px rgba(255,210,74,.9);animation:hitglow .55s ease-in-out infinite alternate}
+@keyframes sym{to{transform:scale(1.22) rotate(-4deg)}}@keyframes hitglow{to{box-shadow:inset 0 0 0 3px #fff6c8,0 0 28px 8px rgba(255,210,74,1)}}
+.mach.win .m-line,.mach.hitl .m-line{height:4px;margin-top:-2px;background:#ffd24a;box-shadow:0 0 14px 3px #ffd24a;animation:linep .3s ease-in-out infinite alternate}
+@keyframes linep{to{opacity:.45}}
+.m-mq{overflow:hidden}.m-mq::after{content:"";position:absolute;top:0;bottom:0;width:40%;left:-60%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.65),transparent);animation:mqs 3.2s ease-in-out infinite;pointer-events:none}
+.mach.go .m-mq::after{animation-duration:.9s}
+@keyframes mqs{0%{left:-60%}55%,100%{left:130%}}
+.m-mq b{font-family:'WW Cinzel',Georgia,serif;font-weight:700}
+.mach{background:radial-gradient(120% 60% at 50% 0%,#5a2a9a 0%,transparent 60%),linear-gradient(170deg,#3b1670 0%,#1a0b33 55%,#0e0620 100%)}
+.mach.go{animation:mhum .12s linear infinite}@keyframes mhum{50%{transform:translateX(.6px)}}
+.bw-wrap{position:relative;padding:14px 0 6px;overflow:hidden}
+.bw-rays{position:absolute;left:50%;top:50%;width:420px;height:420px;margin:-210px 0 0 -210px;background:repeating-conic-gradient(rgba(255,210,74,.32) 0 10deg,transparent 10deg 20deg);-webkit-mask-image:radial-gradient(circle,#000 18%,transparent 62%);mask-image:radial-gradient(circle,#000 18%,transparent 62%);animation:rays 6s linear infinite;pointer-events:none}
+@keyframes rays{to{transform:rotate(360deg)}}
+.bw-wrap>*:not(.bw-rays){position:relative}
+.bw-amt{font-family:'WW Playfair',Georgia,serif;font-variant-numeric:lining-nums tabular-nums;font-size:2.4rem;font-weight:600;color:#ffd24a;text-shadow:0 0 18px rgba(255,210,74,.8),0 2px 0 #7a4f00;animation:bwpop .5s cubic-bezier(.2,1.6,.4,1) both}
+@keyframes bwpop{from{transform:scale(.3);opacity:0}}
+.coin{position:fixed;top:-40px;z-index:130;font-size:26px;pointer-events:none;animation:coinf linear forwards}
+@keyframes coinf{to{transform:translate3d(var(--dx),112vh,0) rotate(var(--r))}}
+.house{position:relative;margin:8px 0;border-radius:14px;overflow:hidden;box-shadow:0 10px 26px -8px rgba(0,0,0,.7),0 0 0 1px rgba(224,187,106,.35);animation:housein .7s cubic-bezier(.2,1.2,.3,1) both}
+.house svg{margin:0!important;border-radius:0!important}
+.house::after{content:"";position:absolute;top:0;bottom:0;width:35%;left:-50%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.28),transparent);animation:hshine 1.3s .35s ease-out both;pointer-events:none}
+@keyframes housein{from{opacity:0;transform:translateY(16px) scale(.96)}}@keyframes hshine{from{left:-50%}to{left:130%}}
+/* ---------- Börse im Stil von Aktien-Apps ---------- */
+.cpill{display:inline-block;padding:3px 10px;border-radius:8px;font-weight:750;font-variant-numeric:tabular-nums;font-size:.92rem;line-height:1.35}
+.cpill.up{background:#1fae6a;color:#fff}.cpill.dn{background:#e0364a;color:#fff}.cpill.mu{background:rgba(255,255,255,.1);color:var(--mu)}
+.cpill.sm{padding:1px 7px;font-size:.78rem;border-radius:6px;margin:3px 0 2px}
+.chart .cl{stroke-dasharray:1;stroke-dashoffset:1;animation:cdraw 1s cubic-bezier(.3,.8,.3,1) forwards}@keyframes cdraw{to{stroke-dashoffset:0}}
+.chart svg path:not(.cl){animation:cfade 1s ease both}@keyframes cfade{from{opacity:0}}
+.pills{display:inline-flex;gap:0;padding:3px;border-radius:10px;background:rgba(255,255,255,.07);margin:10px 0 6px}
+.pills .pill{margin:0;padding:6px 16px;border-radius:8px;background:none;border:0;box-shadow:none;color:var(--mu);font-weight:700;font-size:.85rem}
+.pills .pill.on{background:rgba(255,255,255,.16);color:#fff;box-shadow:0 1px 4px rgba(0,0,0,.35)}
+.sc{text-align:left}.sc .sc-p{font-family:'WW Playfair',Georgia,serif;font-variant-numeric:lining-nums tabular-nums}
 /* ---------- Hochwertiger Hintergrund (Dez. 2026): Nachtblau, Gold-Licht, Banknoten-Guilloche, feines Korn ---------- */
 body{background:#04060c}
 .aurora{background:var(--ww-svg0) 50% -170px/560px 560px no-repeat,radial-gradient(110% 55% at 50% -8%,rgba(224,187,106,.17),transparent 62%),radial-gradient(70% 45% at 105% 95%,rgba(48,82,190,.2),transparent 70%),radial-gradient(60% 45% at -5% 65%,rgba(26,44,110,.28),transparent 70%),linear-gradient(180deg,#0b1224 0%,#070a14 55%,#04060c 100%)}
@@ -331,17 +373,25 @@ function cardEl(o) {
   wrap.append(c); tilt(c); if (o.count) countUp(bal, o.G); return wrap;
 }
 // Kurs-Chart als SVG; Scrubbing per Finger/Maus zeigt Kurs + Ereignis
+function smoothPath(p) { // weiche Kurve ohne Überschwingen (monotone kubische Interpolation), wie in Aktien-Apps
+  const n = p.length; if (n < 3) return 'M' + p.map(q => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join(' L');
+  const d = [], m = []; for (let i = 0; i < n - 1; i++) d.push((p[i + 1][1] - p[i][1]) / (p[i + 1][0] - p[i][0]));
+  m[0] = d[0]; m[n - 1] = d[n - 2]; for (let i = 1; i < n - 1; i++) m[i] = d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2;
+  for (let i = 0; i < n - 1; i++) { if (d[i] === 0) { m[i] = m[i + 1] = 0; continue; } const a = m[i] / d[i], b = m[i + 1] / d[i], s = a * a + b * b; if (s > 9) { const t = 3 / Math.sqrt(s); m[i] = t * a * d[i]; m[i + 1] = t * b * d[i]; } }
+  let r = `M${p[0][0].toFixed(1)},${p[0][1].toFixed(1)}`; for (let i = 0; i < n - 1; i++) { const h = (p[i + 1][0] - p[i][0]) / 3; r += ` C${(p[i][0] + h).toFixed(1)},${(p[i][1] + m[i] * h).toFixed(1)} ${(p[i + 1][0] - h).toFixed(1)},${(p[i + 1][1] - m[i + 1] * h).toFixed(1)} ${p[i + 1][0].toFixed(1)},${p[i + 1][1].toFixed(1)}`; }
+  return r;
+}
 function chartEl(vals, notes, o = {}) {
   const w = o.w || 360, h = o.h || 180, n = vals.length, wrap = el('div', { class: 'chart' }), fv = o.fmtv || (v => v + ' G');
   if (n < 2) { if (!o.small) wrap.append(el('div', { class: 'mu', style: 'padding:30px 0;text-align:center' }, 'Noch keine Kursbewegung – der Verlauf startet mit der ersten Ereigniskarte.')); return wrap; }
   const col = o.col || (vals[n - 1] >= vals[0] ? '#35d391' : '#ff5d6e'), gid = 'g' + (++uid);
   let lo = Math.min(...vals), hi = Math.max(...vals); if (o.base != null) { lo = Math.min(lo, o.base); hi = Math.max(hi, o.base); }
   const sp = (hi - lo) || 1, mn = lo - sp * .12, mx = hi + sp * .12, X = i => i * w / (n - 1), Y = v => 6 + (1 - (v - mn) / (mx - mn)) * (h - 12);
-  const line = 'M' + vals.map((v, i) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(' L');
+  const line = smoothPath(vals.map((v, i) => [X(i), Y(v)]));
   let svg = `<svg viewBox="0 0 ${w} ${h}" aria-hidden="true"><defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".38"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>`;
   if (!o.small) for (let k = 1; k < 4; k++) svg += `<line x1="0" x2="${w}" y1="${(h * k / 4).toFixed(1)}" y2="${(h * k / 4).toFixed(1)}" stroke="rgba(255,255,255,.06)"/>`;
-  if (o.base != null && !o.small) svg += `<line x1="0" x2="${w}" y1="${Y(o.base).toFixed(1)}" y2="${Y(o.base).toFixed(1)}" stroke="rgba(224,187,106,.55)" stroke-dasharray="4 5"/><text x="${w - 4}" y="${(Y(o.base) - 5).toFixed(1)}" text-anchor="end" fill="rgba(224,187,106,.9)" font-size="10">Start ${o.base}</text>`;
-  svg += `<path d="${line} L${w},${h} L0,${h} Z" fill="url(#${gid})"/><path d="${line}" fill="none" stroke="${col}" stroke-width="${o.small ? 2 : 2.6}" stroke-linejoin="round" stroke-linecap="round"/>`;
+  if (o.base != null && !o.small) svg += `<line x1="0" x2="${w}" y1="${Y(o.base).toFixed(1)}" y2="${Y(o.base).toFixed(1)}" stroke="rgba(255,255,255,.28)" stroke-dasharray="2 4"/><text x="${w - 4}" y="${(Y(o.base) - 5).toFixed(1)}" text-anchor="end" fill="rgba(255,255,255,.5)" font-size="10">Start ${o.base}</text>`;
+  svg += `<path d="${line} L${w},${h} L0,${h} Z" fill="url(#${gid})"/><path class="cl" pathLength="1" d="${line}" fill="none" stroke="${col}" stroke-width="${o.small ? 1.8 : 2.2}" stroke-linejoin="round" stroke-linecap="round"/>`;
   svg += `<circle cx="${X(n - 1).toFixed(1)}" cy="${Y(vals[n - 1]).toFixed(1)}" r="${o.small ? 6 : 9}" fill="${col}" opacity=".25"/><circle cx="${X(n - 1).toFixed(1)}" cy="${Y(vals[n - 1]).toFixed(1)}" r="${o.small ? 2.6 : 4}" fill="${col}"/>`;
   if (!o.small) svg += `<g id="${gid}x" style="display:none"><line y1="0" y2="${h}" stroke="rgba(255,255,255,.45)"/><circle r="5" fill="${col}" stroke="#fff" stroke-width="2"/></g>`;
   wrap.innerHTML = svg + '</svg>';
@@ -363,18 +413,18 @@ function stocksView(st, a) {
   const ix = H.map(x => x.p.reduce((sm, v, i) => sm + v / co[i].base * 100, 0) / co.length), cur = ix[ix.length - 1], chg = cur - 100;
   const perf = co.map(x => ({ x, p: pct(x.price, x.base) })).sort((p, q) => q.p - p.p), best = perf[0], worst = perf[perf.length - 1];
   const m = el('div', { class: 'card' }, el('div', { class: 'ixh' }, el('div', {}, el('div', { class: 'mu', style: 'letter-spacing:.2em;font-size:.7rem' }, 'MARKTINDEX'), el('div', { class: 'ixn' }, cur.toFixed(1).replace('.', ','))),
-    el('div', { style: 'text-align:right' }, el('div', { class: chg >= 0 ? 'up' : 'dn' }, `${chg >= 0 ? '▲' : '▼'} ${fmtPct(Math.abs(chg)).replace('+', '')}`), el('div', { class: 'mu' }, 'seit Start (= 100)'))));
+    el('div', { style: 'text-align:right' }, el('div', { class: 'cpill ' + (chg >= 0 ? 'up' : 'dn') }, `${chg >= 0 ? '▲' : '▼'} ${fmtPct(Math.abs(chg)).replace('+', '')}`), el('div', { class: 'mu' }, 'seit Start (= 100)'))));
   m.append(chartEl(ix, H.map(x => x.e), { w: 360, h: 110, base: 100, fmtv: v => v.toFixed(1).replace('.', ',') }));
   m.append(el('div', { class: 'sg two' }, el('div', { class: 'sbox' }, el('small', {}, '🏆 Bester Wert'), el('b', {}, best.x.name), el('div', { class: best.p >= 0 ? 'up' : 'dn' }, fmtPct(best.p))), el('div', { class: 'sbox' }, el('small', {}, '📉 Schwächster Wert'), el('b', {}, worst.x.name), el('div', { class: worst.p >= 0 ? 'up' : 'dn' }, fmtPct(worst.p)))));
   if (K.last) m.append(el('div', { class: 'ev' }, el('b', {}, '📰 ' + K.last.title), el('div', { class: 'mu' }, K.last.desc)));
   a.append(m);
   const row = el('div', { class: 'chips' });
   co.forEach((x, i) => { const d = pct(x.price, x.prev);
-    row.append(el('button', { class: 'sc' + (x.id === c.id ? ' on' : ''), onclick: () => { S.sel = x.id; render(); } }, el('div', { class: 'sc-n' }, x.name), el('div', { class: 'sc-p' }, x.price + ' G'), el('div', { class: d > 0 ? 'up' : d < 0 ? 'dn' : 'mu' }, d ? fmtPct(d) : '±0 %'), chartEl(H.slice(-12).map(h => h.p[i]), [], { small: true, w: 120, h: 34, col: d >= 0 ? '#35d391' : '#ff5d6e' }), x.held ? el('div', { class: 'sc-h' }, `Depot: ${x.held} Stk.`) : '')); });
+    row.append(el('button', { class: 'sc' + (x.id === c.id ? ' on' : ''), onclick: () => { S.sel = x.id; render(); } }, el('div', { class: 'sc-n' }, x.name), el('div', { class: 'sc-p' }, x.price + ' G'), el('div', { class: 'cpill sm ' + (d > 0 ? 'up' : d < 0 ? 'dn' : 'mu') }, d ? fmtPct(d) : '±0 %'), chartEl(H.slice(-12).map(h => h.p[i]), [], { small: true, w: 120, h: 34, col: d >= 0 ? '#35d391' : '#ff5d6e' }), x.held ? el('div', { class: 'sc-h' }, `Depot: ${x.held} Stk.`) : '')); });
   a.append(row);
   const rn = S.range === 'all' ? H.length : S.range, sl = H.slice(-rn), vals = sl.map(h => h.p[ci]), all = H.map(h => h.p[ci]), d = c.price - c.prev, dp = pct(c.price, c.prev), vb = pct(c.price, c.base), avgP = Math.round(all.reduce((x, y) => x + y, 0) / all.length);
   const dc = el('div', { class: 'card' }, el('div', { class: 'row', style: 'align-items:flex-start' }, el('div', {}, el('span', { class: 'tag', style: 'margin:0' }, c.sector === 'Startup' ? '⚠ Startup · hohes Risiko' : c.sector), el('h2', { style: 'font-size:1.3rem;margin:8px 0 0' }, c.name)),
-    el('div', { style: 'text-align:right;flex:0 0 auto' }, el('div', { class: 'pbig' }, c.price + ' G'), el('div', { class: d > 0 ? 'up' : d < 0 ? 'dn' : 'mu' }, d ? `${d > 0 ? '▲' : '▼'} ${Math.abs(d)} G · ${fmtPct(dp)}` : 'unverändert'))));
+    el('div', { style: 'text-align:right;flex:0 0 auto' }, el('div', { class: 'pbig' }, c.price + ' G'), el('div', { class: 'cpill ' + (d > 0 ? 'up' : d < 0 ? 'dn' : 'mu') }, d ? `${d > 0 ? '▲' : '▼'} ${Math.abs(d)} G · ${fmtPct(dp)}` : 'unverändert'))));
   dc.append(el('div', { class: 'pills' }, [['all', 'Alle'], [20, '20'], [10, '10']].map(([k, t]) => el('button', { class: 'pill' + (S.range === k ? ' on' : ''), onclick: () => { S.range = k; render(); } }, t))),
     chartEl(vals, sl.map(h => h.e), { w: 360, h: 190, base: c.base }),
     el('div', { class: 'sg' }, [['Hoch', Math.max(...all)], ['Tief', Math.min(...all)], ['Ø', avgP], ['Start', c.base]].map(([k, v]) => el('div', { class: 'sbox' }, el('small', {}, k), el('b', {}, v)))),
@@ -455,13 +505,34 @@ function sJackpot() { // „Ho-ho-ho“-Auftakt, Fanfare und Münzregen (eigene 
 }
 function machineEl(K, o) { // Spielautomat im Casino-Look: Kasten mit Lichterkette, Walzenfenster, Anzeigen und Hebel
   const lamps = () => el('div', { class: 'bulbs' }, Array.from({ length: 11 }, () => el('i')));
-  const cells = [0, 1, 2, 3, 4].map(i => el('div', { class: 'reel' }, el('div', { class: 'strip' }, el('div', {}, o.reels ? o.reels[i] : '❔')))), lcd = (l, v, c) => { const b = el('b', {}, v); return [el('div', { class: c || '' }, el('small', {}, l), b), b]; };
+  const cells = [0, 1, 2, 3, 4].map(i => el('div', { class: 'reel' }, el('div', { class: 'strip' }, reelRows(K.fruits, o.reels ? o.reels[i] : '❔', i)))), lcd = (l, v, c) => { const b = el('b', {}, v); return [el('div', { class: c || '' }, el('small', {}, l), b), b]; };
   const [gBox, gB] = lcd('GUTHABEN', fmt(o.bal) + ' P'), [eBox, eB] = lcd('EINSATZ', K.stake + ' P'), [wBox, wB] = lcd('GEWINN', fmt(o.win || 0) + ' P', 'gw');
   const lever = el('div', { class: 'lever', title: 'Hebel ziehen', onclick: () => o.pull && o.pull(lever) }, el('i'));
   const btn = el('button', { class: 'm-btn', disabled: !!o.disabled, onclick: () => o.pull && o.pull(lever) }, o.btnText || 'DREHEN');
   const root = el('div', { class: 'mwrap' }, el('div', { class: 'mach' }, el('div', { class: 'm-mq' }, lamps(), el('b', {}, 'FORTUNA FRUITS'), el('small', {}, 'DELUXE'), lamps()),
     el('div', { class: 'm-win' }, el('div', { class: 'reels' }, cells), el('div', { class: 'm-line' })), el('div', { class: 'm-lcd' }, gBox, eBox, wBox), o.noBtn ? '' : btn), lever);
   return { root, cells, mach: root.querySelector('.mach'), gB, wB, lever, btn };
+}
+function reelRows(F, sym, i) { // sichtbare Reihe darüber und darunter (nur Deko, die Mitte zählt)
+  const j = Math.max(0, F.indexOf(sym)), at = k => F[((j + k) % F.length + F.length) % F.length];
+  return [el('div', {}, sym === '❔' ? F[i % F.length] : at(2 + i)), el('div', {}, sym), el('div', {}, sym === '❔' ? F[(i + 3) % F.length] : at(-1 - i))];
+}
+function coinRain(n) { for (let i = 0; i < n; i++) { const d = el('div', { class: 'coin' }, '🪙'); d.style.left = Math.random() * 100 + 'vw'; d.style.setProperty('--dx', (Math.random() * 80 - 40) + 'px'); d.style.setProperty('--r', (Math.random() * 720 - 360) + 'deg'); d.style.animationDuration = 1.6 + Math.random() * 1.6 + 's'; d.style.animationDelay = Math.random() * .9 + 's'; document.body.append(d); setTimeout(() => d.remove(), 4500); } }
+// ---- Automaten-Klänge im Stil klassischer Spielhallen-Automaten (eigene Kompositionen, ägyptisch angehaucht) ----
+const EGY = [329.6, 349.2, 415.3, 440, 493.9, 523.3, 622.3, 659.3]; // E-phrygisch-dominant
+function sReelTune() { // kleine Walzen-Melodie, solange sich die Walzen drehen; gibt eine Stop-Funktion zurück
+  let on = true, k = 0; const pat = [0, 2, 3, 2, 4, 3, 2, 1, 0, 2, 3, 5, 4, 3, 2, 1];
+  const tick = () => { if (!on) return; const f = EGY[pat[k % pat.length]] * (k % 16 < 8 ? 1 : 1.5); beep(f, 0, .09, 'square', .035); beep(f * 2, 0, .05, 'triangle', .025); if (k % 2 === 0) sNoise(0, .015, .05, 5200, 2); k++; setTimeout(tick, 95); };
+  tick(); return () => { on = false; };
+}
+function sCountUp(win, dur) { // Gewinn-Zähler: schnelles Ticken mit steigender Tonhöhe, am Ende ein Akkord
+  const steps = Math.min(40, Math.max(8, Math.round(dur / 45))); for (let k = 0; k < steps; k++) { const f = 880 * Math.pow(2, k / steps * 1.2); beep(f, k * dur / steps / 1000, .04, 'square', .035); }
+  const e = dur / 1000 + .02; [659.3, 830.6, 987.8, 1318.5].forEach((f, i) => sBell(e + i * .05, f, .1, 1.1));
+}
+function sPharaoh() { // Großer Gewinn: ägyptische Fanfare über der Gewinnfolge
+  const mel = [[0, .0, .18], [2, .18, .18], [3, .36, .18], [4, .54, .36], [3, .9, .18], [2, 1.08, .18], [3, 1.26, .18], [7, 1.44, .7]];
+  mel.forEach(([n, t, d]) => { beep(EGY[n], t, d, 'sawtooth', .07); beep(EGY[n] / 2, t, d, 'triangle', .09); beep(EGY[n] * 2, t, d * .6, 'square', .025); });
+  sNoise(1.44, .8, .06, 7000, 1);
 }
 function pullLever(lv) { sLever(); lv.classList.remove('pull'); void lv.offsetWidth; lv.classList.add('pull'); }
 function slotCard(a) {
@@ -487,15 +558,15 @@ function showSlot(L) {
   M.btn.disabled = true; M.btn.style.opacity = .5; const wrap = el('div', {}, M.root, res, el('button', { class: 'sec w', style: 'margin-top:10px', onclick: closeModal }, 'Schließen'));
   openModal(wrap, 'slotm'); pullLever(M.lever); M.mach.classList.add('go');
   const rnd = () => all[Math.floor(Math.random() * all.length)];
-  M.cells.forEach(c => { const strip = c.firstChild; strip.innerHTML = ''; const syms = Array.from({ length: 10 }, rnd); [...syms, ...syms].forEach(x => strip.append(el('div', {}, x))); c.classList.add('spin'); }); // endlos laufende Symbolspalte
-  const four = L.reels.slice(0, 4), cnt = {}; four.forEach(x => cnt[x] = (cnt[x] || 0) + 1); const tension = Math.max(...Object.values(cnt)) >= 3 && (L.n >= 3 || Math.random() < .5), extra = tension ? 1300 : 0, stopSnd = sSpin(); // Spannung: letzte Walze läuft länger
+  M.cells.forEach(c => { const strip = c.firstChild; strip.innerHTML = ''; const syms = Array.from({ length: 12 }, rnd); [...syms, ...syms].forEach(x => strip.append(el('div', {}, x))); c.classList.add('spin'); }); // endlos laufende Symbolspalte
+  const four = L.reels.slice(0, 4), cnt = {}; four.forEach(x => cnt[x] = (cnt[x] || 0) + 1); const tension = Math.max(...Object.values(cnt)) >= 3 && (L.n >= 3 || Math.random() < .5), extra = tension ? 1300 : 0, stopSnd = sSpin(), stopTune = sReelTune(); // Spannung: letzte Walze läuft länger
   if (tension) setTimeout(() => sTension(1.3, L.n >= 4), 1000 + 3 * 450 + 150);
-  M.cells.forEach((c, i) => setTimeout(() => { c.classList.remove('spin'); const strip = c.firstChild; strip.innerHTML = ''; strip.append(el('div', {}, L.reels[i])); c.classList.add('stop'); sStop(i); if (i === 4) stopSnd(); }, 1000 + i * 450 + (i === 4 ? extra : 0)));
+  M.cells.forEach((c, i) => setTimeout(() => { c.classList.remove('spin'); const strip = c.firstChild; strip.innerHTML = ''; strip.append(...reelRows(all, L.reels[i], i)); c.classList.add('stop'); sStop(i); if (i === 4) { stopSnd(); stopTune(); } if (i === 3 && tension) stopTune(); }, 1000 + i * 450 + (i === 4 ? extra : 0)));
   setTimeout(() => {
-    M.mach.classList.remove('go'); M.gB.textContent = fmt(now) + ' P'; (() => { let k = 0; const t = setInterval(() => { k++; M.wB.textContent = fmt(Math.round(L.win * Math.min(1, k / 12))) + ' P'; if (k >= 12) clearInterval(t); }, 80); })(); const fr = L.fruit; if (L.win && fr) M.cells.forEach((c, i) => { if (L.reels[i] === fr) c.classList.add('hit'); });
+    M.mach.classList.remove('go'); M.gB.textContent = fmt(now) + ' P'; const cdur = L.win ? Math.min(2600, 700 + L.win * 1.2) : 0; (() => { if (!L.win) return; const t0 = performance.now(); (function f(t) { const k = Math.min(1, (t - t0) / cdur); M.wB.textContent = fmt(Math.round(L.win * k)) + ' P'; if (k < 1) requestAnimationFrame(f); })(t0); })(); if (L.win) M.mach.classList.add('hitl'); const fr = L.fruit; if (L.win && fr) M.cells.forEach((c, i) => { if (L.reels[i] === fr) c.classList.add('hit'); });
     M.btn.disabled = false; M.btn.style.opacity = 1;
-    if (L.n === 5) { M.mach.classList.add('win'); res.append(el('div', { class: 'bigwin' }, L.special ? '🍍 MEGA-JACKPOT 🍍' : '💰 GROSSER GEWINN 💰'), el('div', { style: 'font-size:1.6rem;font-weight:800;color:#ffd24a' }, `+${fmt(L.win)} P`)); wrap.classList.add('shake'); sWin(5); sJackpot(); confetti(['#ffd24a', '#ff4d6d', '#b58cff', '#35d391', '#ffffff']); setTimeout(() => confetti(['#ffd24a', '#ff4d6d', '#ffffff']), 1200); try { navigator.vibrate && navigator.vibrate([200, 100, 200, 100, 400]); } catch (e) {} }
-    else if (L.win) { res.append(el('div', { style: 'font-size:1.4rem;font-weight:800;color:#35d391' }, `${L.n} gleiche – +${fmt(L.win)} P`), el('div', { class: 'mu' }, L.win === L.stake ? 'Einsatz zurück' : `Gewinn nach Einsatz: ${fmt(L.win - L.stake)} P`)); sWin(L.n); sCount(L.win); if (L.n === 4) confetti(['#ffd24a', '#35d391']); }
+    if (L.n === 5) { M.mach.classList.add('win'); res.append(el('div', { class: 'bw-wrap' }, el('div', { class: 'bw-rays' }), el('div', { class: 'bigwin' }, L.special ? '🍍 MEGA-JACKPOT 🍍' : '💰 GROSSER GEWINN 💰'), el('div', { class: 'bw-amt' }, `+${fmt(L.win)} P`))); wrap.classList.add('shake'); sWin(5); sJackpot(); setTimeout(sPharaoh, 900); sCountUp(L.win, cdur); coinRain(L.special ? 60 : 40); confetti(['#ffd24a', '#ff4d6d', '#b58cff', '#35d391', '#ffffff']); setTimeout(() => confetti(['#ffd24a', '#ff4d6d', '#ffffff']), 1200); try { navigator.vibrate && navigator.vibrate([200, 100, 200, 100, 400]); } catch (e) {} }
+    else if (L.win) { res.append(el('div', { style: 'font-size:1.4rem;font-weight:800;color:#35d391' }, `${L.n} gleiche – +${fmt(L.win)} P`), el('div', { class: 'mu' }, L.win === L.stake ? 'Einsatz zurück' : `Gewinn nach Einsatz: ${fmt(L.win - L.stake)} P`)); sWin(L.n); sCountUp(L.win, cdur); if (L.n === 4) { confetti(['#ffd24a', '#35d391']); coinRain(18); } }
     else { res.append(el('div', { style: 'font-size:1.2rem;font-weight:700;color:#9aa3b8' }, 'Kein Gewinn'), el('div', { class: 'mu' }, `Höchstens ${L.n} gleiche – ${fmt(L.stake)} P gehen ans Casino`)); sLose(); }
   }, 1000 + 5 * 450 + 250 + extra);
 }
@@ -915,8 +986,8 @@ function houseSvg(type, cond, extras, seedStr, build) {
     if (st === 'board') { L(x, y + h * .35, x + w, y + h * .35, '#4d3822', 1.2); L(x, y + h * .7, x + w, y + h * .7, '#4d3822', 1.2); } else if (st === 'broken') { L(x, y, x + w, y + h, '#9fd0ee', .8); L(x + w * .5, y, x + w * .2, y + h * .7, '#9fd0ee', .8); } else { L(x + w / 2, y, x + w / 2, y + h, wear('#f2efe8', .8), .8); } };
   const door = (x, y, w, h, c = '#7a4a2a') => { R(x, y, w, h, wear(c)); C(x + w * .8, y + h * .55, 1.3, '#e8c15a'); };
   const gY = 128, ground = mix('#6bbd5a', '#8a8a5a', bad * .9);
-  const sky = `<defs><linearGradient id="sk${seed}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fb8ea"/><stop offset="1" stop-color="#dff0fb"/></linearGradient></defs><rect width="400" height="160" fill="url(#sk${seed})"/><circle cx="352" cy="28" r="14" fill="#fff3b0" opacity=".9"/>`;
-  o.push(`<ellipse cx="70" cy="30" rx="28" ry="8" fill="#fff" opacity=".8"/><ellipse cx="240" cy="44" rx="22" ry="6" fill="#fff" opacity=".7"/>`); R(0, gY, 400, 32, ground); R(0, gY + 20, 400, 12, mix(ground, '#000000', .12));
+  const sky = `<defs><linearGradient id="sk${seed}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a4f96"/><stop offset=".5" stop-color="#6f9fd8"/><stop offset="1" stop-color="#f7cfa0"/></linearGradient><radialGradient id="sun${seed}"><stop offset="0" stop-color="#fff6d0"/><stop offset=".35" stop-color="#ffd98a" stop-opacity=".8"/><stop offset="1" stop-color="#ffb35a" stop-opacity="0"/></radialGradient><linearGradient id="gr${seed}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".18"/><stop offset="1" stop-color="#000" stop-opacity=".35"/></linearGradient><radialGradient id="vg${seed}" cx=".5" cy=".42" r=".75"><stop offset=".55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".42"/></radialGradient></defs><rect width="400" height="160" fill="url(#sk${seed})"/><circle cx="352" cy="34" r="46" fill="url(#sun${seed})"/><circle cx="352" cy="34" r="11" fill="#fff8dc"/><path d="M0 112 Q40 92 90 104 T190 98 T300 102 T400 94 V130 H0Z" fill="#5f7fa8" opacity=".45"/><path d="M0 120 Q60 104 120 114 T250 110 T400 108 V130 H0Z" fill="#4a7a5a" opacity=".55"/>`;
+  o.push(`<ellipse cx="70" cy="30" rx="28" ry="8" fill="#fff" opacity=".8"/><ellipse cx="240" cy="44" rx="22" ry="6" fill="#fff" opacity=".7"/>`); R(0, gY, 400, 32, ground); R(0, gY + 20, 400, 12, mix(ground, '#000000', .12)); R(0, gY, 400, 32, `url(#gr${seed})`); o.push(`<ellipse cx="160" cy="${gY + 3}" rx="125" ry="7" fill="#000" opacity=".22"/>`);
   let M = { x: 80, w: 150, top: 70 }, roof = null, flat = false; // M: Hauptgebäude für Anbauten
   const gable = (x, w, top, h, c) => { const ap = [x + w / 2, top - h], e = [x + w + 8, top]; P([[x - 8, top], ap, e], wear(c, 1.1)); L(x - 8, top, ap[0], ap[1], '#00000033', 1.5); roof = { ap, e, top }; };
   const body = (x, w, top, c) => { R(x, top, w, gY - top, wear(c)); R(x, gY - 5, w, 5, mix(wear(c), '#000000', .2)); };
@@ -945,9 +1016,9 @@ function houseSvg(type, cond, extras, seedStr, build) {
   if (cond < 55) { const cr = cond < 30 ? 4 : cond < 42 ? 3 : 2; for (let i = 0; i < cr; i++) { const x = T.x + 10 + rnd(i + 9) * (T.w - 20), y = T.top + 14 + rnd(i + 19) * 40; o.push(`<polyline points="${n(x)},${n(y)} ${n(x + 5)},${n(y + 9)} ${n(x - 2)},${n(y + 16)} ${n(x + 4)},${n(y + 26)}" fill="none" stroke="#3b342c" stroke-width="1.3" opacity=".7"/>`); } R(T.x + 6, gY - 12, T.w * .35, 12, '#3b342c', 'opacity=".12"'); }
   if (cond < 45) for (let i = 0; i < 7; i++) { const x = T.x + 6 + i * (T.w / 7) + rnd(i) * 6; L(x, gY + 1, x - 2, gY - 7 - rnd(i + 3) * 6, '#6a8a3a', 1.4); L(x, gY + 1, x + 3, gY - 6, '#6a8a3a', 1.2); }
   if (build) { for (let x = T.x - 6; x <= T.x + T.w + 6; x += 22) L(x, gY, x, T.top - 6, '#c9873a', 2); for (let y = gY - 18; y > T.top - 4; y -= 24) L(T.x - 6, y, T.x + T.w + 6, y, '#c9873a', 2); R(T.x + T.w / 2 - 30, gY - 40, 60, 16, '#f5c04a', 'rx="3"'); o.push(`<text x="${T.x + T.w / 2}" y="${gY - 28}" text-anchor="middle" font-size="9" font-weight="800" fill="#2a2a2a" font-family="sans-serif">BAUSTELLE</text>`); }
-  return `<svg viewBox="0 0 400 160" xmlns="http://www.w3.org/2000/svg" style="width:100%;display:block;border-radius:12px;margin:6px 0" role="img">${sky}${o.join('')}</svg>`;
+  return `<svg viewBox="0 0 400 160" xmlns="http://www.w3.org/2000/svg" style="width:100%;display:block;border-radius:12px;margin:6px 0" role="img">${sky}${o.join('')}<rect width="400" height="160" fill="url(#vg${seed})"/><rect width="400" height="160" rx="12" fill="none" stroke="#fff" stroke-opacity=".18"/></svg>`;
 }
-const houseEl = (p, extras, build) => { const d = el('div', {}); d.innerHTML = houseSvg(p.type, p.cond, extras, p.id, build); return d; };
+const houseEl = (p, extras, build) => { const d = el('div', { class: 'house' }); d.innerHTML = houseSvg(p.type, p.cond, extras, p.id, build); return d; };
 
 function ended() {
   const st = S.st, a = $('#app'), tf = w => st.tiers.reduce((r, t) => w >= t.min ? t.id : r, null);
