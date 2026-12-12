@@ -430,18 +430,18 @@ function approverId(g, reqPid) { // Bankdirektor bestätigt; seine eigenen Angel
   return g.players.find(p => p.role === 'polizeichef')?.id || (g.hostId !== reqPid ? g.hostId : undefined); // Polizeichef; ohne Polizeichef: Spielleiter
 }
 const parkOf = g => (g.freepark ||= { G: 0 });
-function trade(g, me, b, buy) {
+function trade(g, me, b, buy) { // Investor-„Gebührenfrei“ wird nur verbraucht, wenn es bei diesem Handel Steuer spart, sonst bleibt es für den nächsten
   if (g.status !== 'running') throw new Err('Spiel läuft nicht');
   const st = stocksOf(g), co = COMPANIES.find(c => c[0] === b.co), q = Number(b.qty);
   if (!co) throw new Err('Unbekanntes Unternehmen'); if (!Number.isInteger(q) || q < 1 || q > 1000000) throw new Err('Ungültige Stückzahl (bitte eine ganze Zahl ab 1)');
   const id = co[0], h = ((g.hold ||= {})[me.id] ||= {}), cb = ((g.cost ||= {})[me.id] ||= {}), price = st.prices[id], total = price * q, acc = g.accounts[me.id], free = (g.freeSell ||= {})[me.id], fts = !free && hasLaw(g, 'fts') ? FTS : 0;
   if (cb[id] == null) cb[id] = (h[id] || 0) * st.base[id]; // Einstandswert (ältere Bestände: Startkurs)
   const logFts = () => fts && g.log.push({ t: Date.now(), type: 'transaktionssteuer', from: me.id, to: null, cur: 'G', amt: fts, note: 'Finanztransaktionssteuer' });
-  if (buy) { if (acc.G < total + fts) throw new Err('Nicht genug G'); if (free) delete g.freeSell[me.id]; acc.G -= total + fts; (g.mkt ||= { G: 0 }).G += total; g.bank.G += fts; h[id] = (h[id] || 0) + q; cb[id] += total;
+  if (buy) { if (acc.G < total + fts) throw new Err('Nicht genug G'); if (free && hasLaw(g, 'fts')) delete g.freeSell[me.id]; acc.G -= total + fts; (g.mkt ||= { G: 0 }).G += total; g.bank.G += fts; h[id] = (h[id] || 0) + q; cb[id] += total;
     g.log.push({ t: Date.now(), type: 'aktienkauf', from: me.id, to: null, cur: 'G', amt: total, note: `${q} × ${co[1]} à ${price} G` }); logFts();
     const inv = lawRec(g, 'invest'); if (inv && !inv.paid[me.id]) { inv.paid[me.id] = true; bankMove(g, me.id, 'G', INVEST_BONUS, 'gesetz', 'Investitionsförderung'); }
     if (hasLaw(g, 'aufsicht')) news(g, `📋 Börsenaufsicht: ${me.name} kauft ${q} × ${co[1]} à ${price} G`); return; }
-  const held = h[id] || 0; if (held < q) throw new Err('So viele Aktien besitzt du nicht'); if (free) delete g.freeSell[me.id];
+  const held = h[id] || 0; if (held < q) throw new Err('So viele Aktien besitzt du nicht'); if (free && (total > Math.round(cb[id] * q / held) || hasLaw(g, 'fts'))) delete g.freeSell[me.id];
   const basis = Math.round(cb[id] * q / held), profit = total - basis, rate = free ? 0 : sellRate(g), fee = profit > 0 ? Math.round(profit * rate) : 0, feeBank = Math.round(fee / 3); // Gewinnsteuer 30 %: ein Drittel (10 % des Gewinns) an die Bank, zwei Drittel (20 %) an Frei Parken
   h[id] -= q; cb[id] = h[id] ? cb[id] - basis : 0; acc.G += total - fee - fts; (g.mkt ||= { G: 0 }).G -= total; g.bank.G += fts + feeBank; parkOf(g).G += fee - feeBank; // Verstecktes Marktkonto (g.mkt): nimmt Käufe auf, zahlt Verkäufe voll aus (darf ins Minus) – die Bankreserve bleibt unberührt, nur die Transaktionssteuer geht an die Bank
   g.log.push({ t: Date.now(), type: 'aktienverkauf', from: null, to: me.id, cur: 'G', amt: total - fee, note: `${q} × ${co[1]} à ${price} G (${profit >= 0 ? 'Gewinn' : 'Verlust'} ${Math.abs(profit)} G)${free ? ' · gebührenfrei' : ''}` }); logFts();
