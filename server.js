@@ -805,9 +805,25 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.
 const json = (res, s, o) => { res.writeHead(s, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(o)); };
 const body = req => new Promise((ok, no) => { let d = ''; req.on('data', c => { d += c; if (d.length > 10000) { no(new Err('Zu groß')); req.destroy(); } }); req.on('end', () => { try { ok(d ? JSON.parse(d) : {}); } catch { no(new Err('Ungültige Anfrage')); } }); });
 
+// ---- Schutz vor Missbrauch: Anfragen-Limits pro IP, Obergrenze für Spiele, Sicherheits-Header ----
+const hits = new Map(), sseCount = new Map(), MAX_GAMES = 200;
+const clientIp = req => String(req.headers['x-forwarded-for'] || '').split(',').pop().trim() || req.socket.remoteAddress || '?'; // hinter einem Proxy zählt der letzte Eintrag
+function limited(ip, key, max, windowMs) { // einfaches Fenster-Limit; true = zu viele Anfragen
+  const k = ip + '|' + key, now = Date.now(), h = hits.get(k); if (!h || now - h.t > windowMs) { hits.set(k, { t: now, n: 1 }); return false; } return ++h.n > max;
+}
+setInterval(() => { const now = Date.now(); for (const [k, h] of hits) if (now - h.t > 3600e3) hits.delete(k); }, 600e3).unref();
 const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, 'http://x'), parts = url.pathname.split('/').filter(Boolean);
+  const url = new URL(req.url, 'http://x'), parts = url.pathname.split('/').filter(Boolean), ip = clientIp(req);
+  res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('X-Frame-Options', 'DENY'); res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
   try {
+    if (parts[0] === 'api') {
+      const isEvents = parts[3] === 'events', isAction = parts[3] === 'action', isCreate = req.method === 'POST' && parts[1] === 'games' && parts.length === 2, isJoin = parts[3] === 'join' || parts[3] === 'preview';
+      if (isCreate && (limited(ip, 'create', 10, 3600e3) || Object.keys(games).length >= MAX_GAMES)) throw new Err('Zu viele neue Spiele – bitte später nochmal versuchen', 429);
+      if (isJoin && limited(ip, 'join', 120, 60e3)) throw new Err('Zu viele Versuche – bitte kurz warten', 429); // bremst das Durchprobieren von Codes und Namen
+      if (isAction && limited(ip, 'act', 600, 60e3)) throw new Err('Zu viele Aktionen – bitte kurz warten', 429);
+      if (isEvents) { const n = sseCount.get(ip) || 0; if (n >= 40) throw new Err('Zu viele offene Verbindungen', 429); sseCount.set(ip, n + 1); res.on('close', () => sseCount.set(ip, Math.max(0, (sseCount.get(ip) || 1) - 1))); }
+    }
     if (parts[0] === 'api') {
       if (req.method === 'GET' && parts[1] === 'info') {
         const ips = Object.values(os.networkInterfaces()).flat().filter(i => i.family === 'IPv4' && !i.internal).map(i => `http://${i.address}:${PORT}`);
