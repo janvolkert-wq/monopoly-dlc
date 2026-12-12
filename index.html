@@ -1076,7 +1076,7 @@ function splash() { // Startbildschirm vor der Anmeldung: animierter Börsenchar
   const tick = el('div', { class: 'sp-ticker' }, el('div', {}, items, items.map(x => x.cloneNode(true))));
   const root = el('div', { class: 'splash' }, cv, el('div', { class: 'sp-eyebrow' }, 'Willkommen an der Börse'), el('h1', { class: 'sp-title' }, 'WIRTSCHAFTS', el('br'), 'WUNDER'), el('div', { class: 'sp-dlc' }, 'DLC'),
     el('div', { class: 'sp-tag' }, 'Aktien, Immobilien, Schwarzmarkt und Casino – wer baut das größte Imperium?'),
-    el('div', { class: 'sp-side l' }, ''), el('div', { class: 'sp-side r' }, ''), el('div', { class: 'sp-card' }, cardEl({ tier: 'black', name: 'Dein Name', role: 'Black Card', label: 'Kontostand', G: 25000, D: 1200, P: 4800, seed: 'b1ac' })),
+    el('div', { class: 'sp-side l' }, ''), el('div', { class: 'sp-side r' }, ''), el('div', { class: 'sp-card' }, cardEl({ tier: 'black', name: 'Dein Name', role: 'Black Card', label: 'Kontostand', G: 4750000, D: 250000, P: 500000, seed: 'b1ac' })),
     el('div', { class: 'sp-badges' }, el('span', {}, '📈 8 Aktien'), el('span', {}, '🚀 Startup-Börsengänge'), el('span', {}, '💳 Gold · Platin · Black'), el('span', {}, '🎰 Casino')),
     el('div', { class: 'sp-mob' }, ''), el('button', { class: 'sp-go', onclick: () => { try { S.actx = S.actx || new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} root.classList.add('out'); setTimeout(() => { S.entered = true; render(); }, 550); } }, 'Spielen ▶'), tick);
   const main = el('div', { class: 'sp-main' }); [...root.children].filter(n => !n.matches('canvas, .sp-side, .sp-ticker')).forEach(n => main.append(n)); root.insertBefore(main, tick);
