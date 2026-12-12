@@ -315,7 +315,7 @@ function view(g, pid) {
     loans: (g.loans || []).filter(l => l.pid === pid || approverId(g, l.pid) === pid).map(l => ({ id: l.id, pid: l.pid, principal: l.principal, repay: l.repay, status: l.status, canDecide: l.status === 'requested' && approverId(g, l.pid) === pid, deferred: !!l.deferred, canDefer: l.status === 'active' && !l.deferred && approverId(g, l.pid) === pid, dueIn: l.status === 'active' ? l.dueLos - ((g.los || {})[l.pid] || 0) : null })),
     stocks: g.status === 'running' ? (() => { const st = stocksOf(g); return { last: st.last, seq: st.seq || 0, tax: SELL_FEE, hist: st.hist.slice(-150).map(h => ({ p: COMPANIES.map(c => h.p[c[0]]), e: h.e })), companies: COMPANIES.map(([id, name, sector]) => ({ id, name, sector, base: st.base[id], price: st.prices[id], prev: st.prev[id], held: heldOf(g, pid, id), avg: heldOf(g, pid, id) ? Math.round((((g.cost || {})[pid] || {})[id] ?? heldOf(g, pid, id) * st.base[id]) / heldOf(g, pid, id)) : 0 })) }; })() : null,
     rnd: rnd(g, pid), used: usedMap(g, pid), freeArmed: !!(g.freeSell || {})[pid], secrets: (g.secrets || {})[pid] || [], news: (g.news || []).slice(-15).reverse(),
-    laws: g.status === 'running' ? { library: LAWS, active: activeLaws(g), vote: g.vote ? { id: g.vote.id, lawId: g.vote.lawId, name: g.vote.lawId === 'fund' ? 'Förderprogramm' : LAWS.find(x => x.id === g.vote.lawId).name, desc: g.vote.lawId === 'fund' ? `Jeder Spieler erhält ${FUND_AMOUNT} G von der Bank.` : LAWS.find(x => x.id === g.vote.lawId).desc, voted: Object.keys(g.vote.votes).length, total: g.players.length, mine: g.vote.votes[pid] } : null } : null,
+    laws: g.status === 'running' ? { library: LAWS, active: activeLaws(g), vote: g.vote ? { id: g.vote.id, lawId: g.vote.lawId, name: g.vote.lawId === 'fund' ? 'Förderprogramm' : LAWS.find(x => x.id === g.vote.lawId).name, desc: g.vote.lawId === 'fund' ? `Jeder Spieler erhält ${FUND_AMOUNT} G von der Bank.` : LAWS.find(x => x.id === g.vote.lawId).desc, voted: Object.keys(g.vote.votes).length, total: g.players.length, need: Math.floor(g.players.length / 2) + 1, mine: g.vote.votes[pid] } : null } : null,
     casino: g.status === 'running' && me && me.role === 'casino' ? { P: casinoOf(g).P, log: casinoOf(g).log.slice(-60).reverse(), limit: CASINO_LIMIT, big: CASINO_BIG } : null,
     slot: g.status === 'running' ? { on: g.players.some(p => p.role === 'casino'), owner: me?.role === 'casino', stake: SLOT_STAKE, fruits: [...SLOT_FRUITS, SLOT_SPECIAL], last: (g.spins || {})[pid] || null } : null,
     casinoReq: g.status === 'running' ? (casinoOf(g).req || []).filter(r => me && (me.role === 'casino' || casinoApprover(g) === pid)).map(r => ({ id: r.id, to: r.to, amount: r.amount, note: r.note, canDecide: casinoApprover(g) === pid })) : [],
@@ -637,8 +637,14 @@ const actions = {
     if (!g.vote) throw new Err('Keine Abstimmung offen'); if (me.id in g.vote.votes) throw new Err('Du hast schon abgestimmt');
     g.vote.votes[me.id] = !!b.yes; if (Object.keys(g.vote.votes).length >= g.players.length) resolveVote(g);
   },
-  lawClose(g, me) {
-    if (!g.vote) throw new Err('Keine Abstimmung offen'); if (me.role !== 'buergermeister' && me.id !== g.hostId) throw new Err('Nur Bürgermeister oder Spielleiter', 403); resolveVote(g);
+  lawClose(g, me) { // vorzeitig beenden nur, wenn mehr als die Hälfte aller Spieler abgestimmt hat – sonst könnte der Bürgermeister sein Gesetz allein durchdrücken
+    if (!g.vote) throw new Err('Keine Abstimmung offen'); if (me.role !== 'buergermeister' && me.id !== g.hostId) throw new Err('Nur Bürgermeister oder Spielleiter', 403);
+    const cast = Object.keys(g.vote.votes).length, need = Math.floor(g.players.length / 2) + 1;
+    if (cast < need) throw new Err(`Zu wenige Stimmen: ${cast} von ${g.players.length}. Mehr als die Hälfte (mindestens ${need}) muss abgestimmt haben, bevor die Abstimmung beendet werden kann.`); resolveVote(g);
+  },
+  lawCancel(g, me) { // Notausgang für den Spielleiter, falls jemand nicht abstimmt: Abstimmung ohne Ergebnis abbrechen
+    if (!g.vote) throw new Err('Keine Abstimmung offen'); if (me.id !== g.hostId) throw new Err('Nur der Spielleiter', 403);
+    news(g, `🏛️ Abstimmung zu „${g.vote.lawId === 'fund' ? 'Förderprogramm' : LAWS.find(x => x.id === g.vote.lawId).name}“ vom Spielleiter abgebrochen – es ändert sich nichts.`); g.vote = null;
   },
   // ---- Verträge ----
   contractCreate(g, me, b) {

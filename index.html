@@ -417,10 +417,12 @@ function slotCard(a) {
 function slotGo() { S.slotWant = true; try { S.actx = S.actx || new (window.AudioContext || window.webkitAudioContext)(); S.actx.resume(); } catch (e) {} act('slotSpin').then(r => { if (r === undefined) S.slotWant = false; }); }
 function beep(f, t0, d, type, vol) { try { const c = S.actx; if (!c || false) return; const o = c.createOscillator(), g = c.createGain(); o.type = type || 'square'; o.frequency.value = f; g.gain.setValueAtTime(vol || .12, c.currentTime + t0); g.gain.exponentialRampToValueAtTime(.001, c.currentTime + t0 + d); o.connect(g); g.connect(c.destination); o.start(c.currentTime + t0); o.stop(c.currentTime + t0 + d + .02); } catch (e) {} }
 function horn() { for (let i = 0; i < 4; i++) { beep(392, i * .42, .3, 'sawtooth', .16); beep(523, i * .42, .3, 'sawtooth', .12); } [523, 659, 784, 1047].forEach((f, i) => beep(f, 1.8 + i * .12, .25, 'triangle', .14)); }
-function checkSlot() {
-  const st = S.st; if (!st || !st.slot || !st.slot.last) return; const L = st.slot.last;
-  if (S.slotSeen === undefined) { S.slotSeen = L.id; if (!S.slotWant) return; } if (L.id === S.slotSeen && !S.slotWant) return;
-  S.slotSeen = L.id; S.slotWant = false; showSlot(L);
+function checkSlot() { // Automaten-Animation nur, wenn DU gerade gedreht hast; Ergebnis pro Spieler gemerkt (wichtig beim Wechsel zwischen Testspielern)
+  const st = S.st; if (!st || !st.slot) return; const L = st.slot.last, seen = (S.slotSeen ||= {});
+  if (!(st.me in seen)) { seen[st.me] = L ? L.id : null; return; } // erster Blick: nur Ausgangsstand merken
+  if (!L) return; if (!S.slotWant) { seen[st.me] = L.id; return; } // nicht selbst gedreht: nur merken, nichts abspielen
+  if (L.id === seen[st.me]) return; // noch das alte Ergebnis – auf das neue warten
+  seen[st.me] = L.id; S.slotWant = false; showSlot(L);
 }
 function showSlot(L) {
   const st = S.st, K = st.slot, now = st.account ? st.account.P : 0, before = now + L.stake - L.win, all = K.fruits;
@@ -508,7 +510,7 @@ function switcher(a) { // Testmodus: Spielleiter wechselt zwischen sich und den 
   let H, B; try { H = JSON.parse(localStorage.getItem('mdlc_host')); B = JSON.parse(localStorage.getItem('mdlc_bots')); } catch { }
   if (!H || H.c !== S.code || !B || B.c !== S.code || !B.list.length) return;
   const opts = [{ name: 'Ich (Spielleiter)', token: H.t }, ...B.list];
-  const sel = el('select', { onchange: e => { S.code && (S.token = e.target.value, localStorage.setItem('mdlc', JSON.stringify({ c: S.code, t: S.token })), S.st = null, connect(), render()); } }, opts.map(o => el('option', { value: o.token }, '🧪 Spielen als: ' + o.name)));
+  const sel = el('select', { onchange: e => { S.slotWant = false; closeModal(); S.code && (S.token = e.target.value, localStorage.setItem('mdlc', JSON.stringify({ c: S.code, t: S.token })), S.st = null, connect(), render()); } }, opts.map(o => el('option', { value: o.token }, '🧪 Spielen als: ' + o.name)));
   sel.value = S.token; a.append(el('div', { class: 'card' }, sel));
 }
 function inviteBody(st, size) { // Einladung: Code, QR-Code zum Scannen, Teilen- und Kopieren-Button
@@ -645,7 +647,8 @@ function game() {
     const v = lw.vote, vc = el('div', { class: 'card', style: 'border-color:#c8102e' }, el('h2', {}, '🗳️ Abstimmung: ' + v.name), el('div', { class: 'mu' }, v.desc), el('div', { class: 'mu' }, `${v.voted} von ${v.total} haben abgestimmt`));
     if (v.mine === undefined) vc.append(el('div', { class: 'row', style: 'margin-top:8px' }, el('button', { onclick: () => act('lawVote', { yes: true }) }, '👍 Ja'), el('button', { class: 'red', onclick: () => act('lawVote', { yes: false }) }, '👎 Nein')));
     else vc.append(el('div', { style: 'margin-top:8px' }, `Deine Stimme: ${v.mine ? 'Ja' : 'Nein'}`));
-    if (me.role === 'buergermeister' || st.me === st.hostId) vc.append(el('button', { class: 'sec w', onclick: () => confirm('Abstimmung jetzt beenden? Wer noch nicht abgestimmt hat, zählt nicht mit.') && act('lawClose') }, 'Abstimmung beenden'));
+    if (me.role === 'buergermeister' || st.me === st.hostId) vc.append(el('div', { class: 'mu', style: 'margin-top:8px' }, `Vorzeitig beenden geht erst, wenn mehr als die Hälfte abgestimmt hat (mindestens ${v.need} Stimmen).`), el('button', { class: 'sec w', disabled: v.voted < v.need, onclick: () => confirm('Abstimmung jetzt beenden? Wer noch nicht abgestimmt hat, zählt nicht mit.') && act('lawClose') }, 'Abstimmung beenden'));
+    if (st.me === st.hostId) vc.append(el('button', { class: 'sec w', style: 'margin-top:6px', onclick: () => confirm('Abstimmung ohne Ergebnis abbrechen? Das Gesetz wird NICHT eingeführt.') && act('lawCancel') }, 'Abstimmung abbrechen (ohne Ergebnis)'));
     a.append(vc);
   } else if (me.role === 'buergermeister') {
     const pr = el('div', { class: 'card' }, el('h2', {}, 'Gesetz vorschlagen'), el('div', { class: 'mu' }, st.used.law ? 'In dieser Runde hast du schon ein Gesetz vorgeschlagen (neue Runde mit deinem nächsten LOS).' : 'Einmal pro Runde.'));
