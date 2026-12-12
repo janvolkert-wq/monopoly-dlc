@@ -764,7 +764,7 @@ function game() {
     a.append(cc);
   }
   const pa = el('input', { type: 'number', min: 1, inputmode: 'numeric', placeholder: 'Betrag in G' });
-  const pc = el('div', { class: 'card' }, el('h2', {}, '🅿️ Frei Parken'), el('div', { class: 'mu' }, `Kasse: ${fmt(st.parking)} G · 2/3 der Aktiengewinnsteuer und Einzahlungen landen hier`),
+  const pc = el('div', { class: 'card' }, el('h2', {}, '🅿️ Frei Parken'), el('div', { class: 'mu' }, `Kasse: ${fmt(st.parking)} G · Hier landen Steuerfelder, Gerichtsstrafen und 20 % der Aktiengewinne`),
     el('div', { class: 'row', style: 'margin-top:8px' }, pa, el('button', { onclick: async () => { await act('parkingDeposit', { amount: pa.value }); pa.value = ''; } }, 'Einzahlen')));
   if (st.bank) {
     const pp = el('select', {}, st.players.map(p => el('option', { value: p.id }, p.id === st.me ? `${p.name} (ich – braucht Freigabe)` : p.name))), pm = el('input', { type: 'number', min: 1, inputmode: 'numeric', placeholder: 'Betrag' }), pn = el('input', { maxlength: 20, placeholder: 'Begründung (Pflicht)' });
