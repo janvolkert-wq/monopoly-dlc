@@ -70,6 +70,7 @@ function save() {
   saveTimer = setTimeout(() => { try { fs.writeFileSync(DATA + '.tmp', JSON.stringify(games)); fs.renameSync(DATA + '.tmp', DATA); } catch (e) { console.error('Speichern fehlgeschlagen', e.message); } }, 100);
 }
 const rid = n => crypto.randomBytes(n).toString('hex');
+
 const clients = {}; // code -> Set({res, pid})
 
 // ---- Runden: Jeder Spieler hat seine EIGENE Runde, sie beginnt mit seinem bestätigten LOS-Gehalt ----
@@ -120,7 +121,7 @@ const tierRank = w => CARD_TIERS.reduce((r, t, i) => w >= t.min ? i + 1 : r, 0);
 const tierOf = w => CARD_TIERS[tierRank(w) - 1] || null;
 function worthOf(g, pid, st) {
   st ||= stocksOf(g);
-  const a = g.accounts[pid], stocks = COMPANIES.reduce((n, c) => n + heldOf(g, pid, c[0]) * st.prices[c[0]], 0), property = (g.property || {})[pid] || 0,
+  const a = g.accounts[pid], stocks = COMPANIES.reduce((n, c) => n + heldOf(g, pid, c[0]) * st.prices[c[0]], 0), property = ((g.property || {})[pid] || 0) + estOwned(g, pid),
     debt = (g.loans || []).filter(l => l.pid === pid && l.status === 'active').reduce((n, l) => n + l.repay, 0);
   return { G: a.G, D: a.D, P: a.P, stocks, property, debt, total: a.G + a.D + a.P + stocks + property - debt };
 }
@@ -158,6 +159,34 @@ function execVerdict(g, c, v) {
   if (fn && v === 'Freispruch' && !fn.refunded) { fn.refunded = true; g.accounts[fn.target].G += fn.amt; parkOf(g).G -= fn.amt; g.log.push({ t: Date.now(), type: 'gerichtsurteil', from: null, to: fn.target, cur: 'G', amt: fn.amt, note: 'Strafe aufgehoben · Freispruch' }); }
   c.verdict = { type: v, amount: amt }; c.status = 'abgeschlossen';
   news(g, `⚖️ Urteil ${pname(g, c.plaintiff)} ./. ${pname(g, c.defendant)} (${c.category}): ${v}${amt ? ` – ${amt} G` : ''}`);
+}
+
+// ---- Immobilien (nur Makler): eigener Markt mit 10 Angeboten; öffentliche Ereignisse wirken NICHT darauf ----
+const EST_TYPES = [['Kleine Wohnung', 900, 'wohnung'], ['Altbau-Wohnung', 1400, 'wohnung'], ['Lagerhalle', 1800, 'gewerbe'], ['Reihenhaus', 2200, 'haus'], ['Gewerbeladen', 2600, 'gewerbe'], ['Bauernhof', 2800, 'haus'], ['Einfamilienhaus', 3200, 'haus'], ['Ferienhaus', 3600, 'haus'], ['Stadtvilla', 4800, 'haus'], ['Mehrfamilienhaus', 5200, 'haus']];
+const EST_STREETS = ['Gartenstraße', 'Bahnhofstraße', 'Lindenallee', 'Marktplatz', 'Am Hafen', 'Schulweg', 'Birkenweg', 'Hauptstraße', 'Mühlenweg', 'Rosenhof', 'Uferpromenade', 'Industrieweg'];
+const EST_EXTRAS = { garage: { n: 'Garage anbauen', c: .10, v: .072, k: ['haus'], min: 40 }, einlieger: { n: 'Einliegerwohnung ausbauen', c: .26, v: .19, k: ['haus'], min: 60 }, balkon: { n: 'Balkon / Terrasse', c: .05, v: .035, k: ['wohnung', 'haus'], min: 30 }, solar: { n: 'Solaranlage', c: .12, v: .085, k: ['haus', 'gewerbe'], min: 40 }, garten: { n: 'Garten anlegen', c: .04, v: .028, k: ['haus'], min: 30 }, lager: { n: 'Lagererweiterung', c: .14, v: .10, k: ['gewerbe'], min: 50 }, aufzug: { n: 'Aufzug & Modernisierung', c: .15, v: .105, k: ['wohnung'], min: 50 } };
+const EST_MAX = 6, EST_BUY_TAX = .03, EST_SELL_TAX = .05, EST_RENT = .04, EST_COST = .007, EST_VACANT = 0, EST_RENO_K = .003;
+const estVal = p => Math.round(p.base * (0.5 + 0.5 * p.cond / 100) * p.loc + p.extras.reduce((n, x) => n + EST_EXTRAS[x].v * p.base, 0) * p.loc);
+const estRenoCost = (p, to) => Math.round(p.base * EST_RENO_K * (to - p.cond) * (0.6 + (p.cond + to) / 200));
+const estNet = p => Math.round(estVal(p) * EST_RENT * (1 - EST_VACANT)) - Math.round(estVal(p) * EST_COST);
+function estNew(e) {
+  const [type, bp, kind] = EST_TYPES[Math.floor(Math.random() * EST_TYPES.length)], base = Math.round(bp * rr(.85, 1.2) / 10) * 10, cond = Math.round(rr(25, 90));
+  const p = { id: rid(3), name: `${type}, ${EST_STREETS[Math.floor(Math.random() * EST_STREETS.length)]} ${1 + Math.floor(Math.random() * 60)}`, type, kind, base, cond, loc: 1, extras: [] };
+  p.ask = Math.max(50, Math.round(estVal(p) * rr(.85, 1.1) / 10) * 10); p.loc = Math.round(rr(.9, 1.1) * 100) / 100; e.open.push(p);
+}
+function estateOf(g) { const e = (g.estate ||= { open: [], mine: [] }); while (e.open.length < 10) estNew(e); return e; }
+const estOwned = (g, pid) => { const m = g.players.find(p => p.id === pid); return m && m.role === 'makler' && g.estate ? g.estate.mine.reduce((n, p) => n + estVal(p), 0) : 0; };
+function estTick(g, pid) { // beim bestätigten LOS des Maklers: Baustellen fertig, Miete, Verschleiß, neue Angebote
+  const e = estateOf(g); let net = 0, txt2 = [];
+  for (const p of e.mine) {
+    if (p.build) { if (p.build.to) p.cond = p.build.to; if (p.build.extra) p.extras.push(p.build.extra); txt2.push(`${p.name}: Umbau fertig`); p.build = null; continue; }
+    if (!p.rent) continue; const v = estVal(p), cost = Math.round(v * EST_COST); net -= cost;
+    if (Math.random() >= EST_VACANT) net += Math.round(v * EST_RENT); else txt2.push(`${p.name}: Leerstand`);
+    p.cond = Math.max(20, p.cond - 1);
+  }
+  for (let i = 0; i < 2 && e.open.length < 10; i++) estNew(e);
+  if (net) { g.accounts[pid].G += net; g.log.push({ t: Date.now(), type: 'immobilien', from: net < 0 ? pid : null, to: net < 0 ? null : pid, cur: 'G', amt: Math.abs(net), note: 'Mieteinnahmen abzgl. Kosten' }); }
+  e.lastTick = { net, notes: txt2 };
 }
 // ---- Karten-Modul: die Karten liegen real am Tisch; der Spielleiter wählt die gezogene Karte, die Seite bucht die digitalen Effekte ----
 const gv = (id, t, d, cur, amt, x) => ({ id, t, d, fx: [{ k: 'give', cur, amt, who: 'target', ...x }] }), man = (id, t, d) => ({ id, t, d, fx: [] }), ev = (id, t, d, ...fx) => ({ id, t, d, fx });
@@ -329,6 +358,9 @@ function view(g, pid) {
     drawTargets: g.players.filter(p => drawerFor(g, p.id) === pid).map(p => p.id), canDrawEvents: pid === g.hostId,
     salaryNext: g.status === 'running' && me ? losPay(g, pid, true) : null,
     career: me && ['normal1', 'normal2'].includes(me.role) ? (() => { const c = careerState(g, pid), base = ROLES[me.role][1]; return { done: !!g.careerDone, earned: c.earned, base, finalSalary: base + c.perm, used: !!usedMap(g, pid).career, last: (g.lastCareer || {})[pid] || null, perm: c.perm, temp: c.temp, next: c.next, mult: c.mult, nextCur: c.nextCur, delayed: c.delayed.map(d => ({ ...d, in: d.atLos - ((g.los || {})[pid] || 0) })), left: (g.decks || {}).karriere?.length ?? CAREER.length, total: CAREER.length }; })() : null,
+    estate: me && me.role === 'makler' ? (() => { const e = estateOf(g); return { max: EST_MAX, rent: EST_RENT, vacant: EST_VACANT, cost: EST_COST, buyTax: EST_BUY_TAX, sellTax: EST_SELL_TAX, last: e.lastTick || null, extrasAll: Object.fromEntries(Object.entries(EST_EXTRAS).map(([k, x]) => [k, x.n])),
+      open: e.open.map(p => ({ id: p.id, name: p.name, type: p.type, base: p.base, cond: p.cond, ask: p.ask, tax: Math.round(p.ask * EST_BUY_TAX) })),
+      mine: e.mine.map(p => ({ id: p.id, name: p.name, type: p.type, base: p.base, cond: p.cond, loc: p.loc, value: estVal(p), net: estNet(p), rent: p.rent, build: p.build, extras: p.extras, paid: p.paid, reno: [10, 25, 50, 100].map(d => p.cond + d > 100 ? 100 : p.cond + d).filter((v, i, a) => v > p.cond && a.indexOf(v) === i).map(to => ({ to, cost: estRenoCost(p, to) })), opts: Object.entries(EST_EXTRAS).filter(([k, x]) => x.k.includes(p.kind) && !p.extras.includes(k)).map(([k, x]) => ({ k, n: x.n, cost: Math.round(p.base * x.c), min: x.min, ok: p.cond >= x.min })) })) }; })() : null,
     fines: (g.fines || []).filter(f => f.target === pid || f.by === pid).slice(-10).reverse().map(f => ({ id: f.id, by: f.by, target: f.target, cat: f.cat, amt: f.amt, reason: f.reason, objected: f.objected, refunded: !!f.refunded })), policeMax: POLICE_MAX,
     meta: { contractTypes: CONTRACT_TYPES, cats: CASE_CATS, verdicts: VERDICTS },
     contracts: (g.contracts || []).filter(c => c.parties.includes(pid)).slice(-20).reverse().map(c => ({ id: c.id, type: c.type, title: c.title, text: c.text, parties: c.parties.map(p => ({ pid: p, ok: !!c.accepted[p] })), amount: c.amount, payer: c.payer, payee: c.payee, broker: c.broker, status: c.status, ended: Object.keys(c.ended).length, myEnd: !!c.ended[pid], myOk: !!c.accepted[pid] })),
@@ -339,7 +371,7 @@ function view(g, pid) {
     parking: g.status === 'running' ? (g.freepark || { G: 0 }).G : 0,
     payouts: (g.payouts || []).filter(r => r.pid === pid || approverId(g, r.pid) === pid).map(r => ({ id: r.id, pid: r.pid, source: r.source, amount: r.amount, note: r.note, canDecide: approverId(g, r.pid) === pid })),
     bank: me?.role === 'bankdirektor' ? g.bank : null,
-    log: g.status === 'running' && me ? g.log.filter(l => (me.role === 'bankdirektor' && !['aktienkauf', 'aktienverkauf', 'dividende', 'automat_einsatz', 'automat_gewinn', 'casino_auszahlung'].includes(l.type)) || l.from === pid || l.to === pid).slice(-60).reverse().map(l => l.privNote && l.from !== pid && l.to !== pid ? { ...l, privNote: undefined } : l) : [],
+    log: g.status === 'running' && me ? g.log.filter(l => (me.role === 'bankdirektor' && !['aktienkauf', 'aktienverkauf', 'dividende', 'automat_einsatz', 'automat_gewinn', 'casino_auszahlung', 'immobilien', 'immobilienkauf', 'immobilienverkauf'].includes(l.type)) || l.from === pid || l.to === pid).slice(-60).reverse().map(l => l.privNote && l.from !== pid && l.to !== pid ? { ...l, privNote: undefined } : l) : [],
     roles: Object.fromEntries(Object.entries(ROLES).map(([k, v]) => [k, { name: v[0], salary: v[1] }])),
   };
 }
@@ -465,6 +497,7 @@ const actions = {
     const pay = losPay(g, r.pid), sal = pay.G; // Grundgehalt + Karriere-Effekte
     g.bank.G -= sal; g.accounts[r.pid].G += sal; g.accounts[r.pid].D += pay.D; g.accounts[r.pid].P += pay.P; (g.los ||= {})[r.pid] = (g.los[r.pid] || 0) + 1;
     if (pay.D) g.log.push({ t: Date.now(), type: 'gehalt', from: null, to: r.pid, cur: 'D', amt: pay.D, note: 'Karriere-Bonus', by: me.id }); if (pay.P) g.log.push({ t: Date.now(), type: 'gehalt', from: null, to: r.pid, cur: 'P', amt: pay.P, note: 'Karriere-Bonus', by: me.id });
+    if (roleOf(g, r.pid) === 'makler') estTick(g, r.pid);
     const ent = lawRec(g, 'entlast'); if (ent && !ent.paid[r.pid]) { ent.paid[r.pid] = true; bankMove(g, r.pid, 'G', 50, 'gesetz', 'Steuerentlastung'); }
     for (const l of g.loans || []) if (l.pid === r.pid && l.status === 'active' && g.los[r.pid] > l.dueLos && !l.fee) { // Verzug: 50 G (VORSCHLAG), einmal pro Kredit
       l.fee = true; g.accounts[r.pid].G -= LATE_FEE; g.bank.G += LATE_FEE; g.log.push({ t: Date.now(), type: 'verzugsgebühr', from: r.pid, to: null, cur: 'G', amt: LATE_FEE, note: 'Kredit überfällig' });
@@ -758,6 +791,32 @@ const actions = {
     const f = (g.fines || []).find(x => x.id === b.fineId && x.target === me.id); if (!f) throw new Err('Strafe nicht gefunden'); if (f.objected) throw new Err('Einspruch schon eingelegt');
     f.objected = true; const no = (g.caseNo = (g.caseNo || 0) + 1);
     (g.cases ||= []).push({ id: rid(3), no, plaintiff: f.by, defendant: me.id, category: f.cat, desc: `Einspruch gegen Polizeistrafe (${f.amt} G): ${f.reason}`, amount: 0, contractId: null, status: 'eingereicht', lawyers: [], evidence: [{ id: rid(3), by: f.by, who: 'Polizeichef', kind: 'ermittlung', text: f.secret, t: Date.now() }], jurors: [], votes: {}, t: Date.now(), fineId: f.id });
+  },
+  // ---- Immobilien (Makler) ----
+  estateBuy(g, me, b) {
+    if (me.role !== 'makler') throw new Err('Nur der Makler', 403); if (g.status !== 'running') throw new Err('Spiel läuft nicht'); const e = estateOf(g), p = e.open.find(x => x.id === b.id); if (!p) throw new Err('Angebot nicht mehr verfügbar');
+    if (e.mine.length >= EST_MAX) throw new Err(`Du kannst höchstens ${EST_MAX} Immobilien besitzen`); const tax = Math.round(p.ask * EST_BUY_TAX), tot = p.ask + tax; if (g.accounts[me.id].G < tot) throw new Err(`Nicht genug G (${tot} G inkl. ${tax} G Grunderwerbsteuer)`);
+    g.accounts[me.id].G -= tot; parkOf(g).G += tax; e.open = e.open.filter(x => x !== p); Object.assign(p, { rent: false, build: null, paid: tot }); e.mine.push(p);
+    g.log.push({ t: Date.now(), type: 'immobilienkauf', from: me.id, to: null, cur: 'G', amt: tot, note: p.name });
+  },
+  estateRent(g, me, b) {
+    if (me.role !== 'makler') throw new Err('Nur der Makler', 403); const p = estateOf(g).mine.find(x => x.id === b.id); if (!p) throw new Err('Immobilie nicht gefunden'); if (p.build) throw new Err('Es wird gerade umgebaut');
+    if (b.on && p.cond < 30) throw new Err('Unter 30 % Zustand ist die Immobilie nicht vermietbar'); p.rent = !!b.on;
+  },
+  estateRenovate(g, me, b) {
+    if (me.role !== 'makler') throw new Err('Nur der Makler', 403); if (g.status !== 'running') throw new Err('Spiel läuft nicht'); const p = estateOf(g).mine.find(x => x.id === b.id); if (!p) throw new Err('Immobilie nicht gefunden'); if (p.build) throw new Err('Es wird schon umgebaut');
+    const to = Number(b.to); if (!Number.isInteger(to) || to <= p.cond || to > 100) throw new Err('Ungültiger Zielzustand'); const c = estRenoCost(p, to); if (g.accounts[me.id].G < c) throw new Err('Nicht genug G');
+    g.accounts[me.id].G -= c; p.build = { to, cost: c }; p.rent = false; g.log.push({ t: Date.now(), type: 'immobilien', from: me.id, to: null, cur: 'G', amt: c, note: `Renovierung ${p.name}` });
+  },
+  estateExtra(g, me, b) {
+    if (me.role !== 'makler') throw new Err('Nur der Makler', 403); if (g.status !== 'running') throw new Err('Spiel läuft nicht'); const p = estateOf(g).mine.find(x => x.id === b.id), x = EST_EXTRAS[b.extra]; if (!p || !x) throw new Err('Ungültig'); if (p.build) throw new Err('Es wird schon umgebaut');
+    if (!x.k.includes(p.kind)) throw new Err('Das passt nicht zu dieser Immobilie'); if (p.extras.includes(b.extra)) throw new Err('Gibt es hier schon'); if (p.cond < x.min) throw new Err(`Dafür muss der Zustand mindestens ${x.min} % sein`);
+    const c = Math.round(p.base * x.c); if (g.accounts[me.id].G < c) throw new Err('Nicht genug G'); g.accounts[me.id].G -= c; p.build = { extra: b.extra, cost: c }; p.rent = false; g.log.push({ t: Date.now(), type: 'immobilien', from: me.id, to: null, cur: 'G', amt: c, note: `${x.n} · ${p.name}` });
+  },
+  estateSell(g, me, b) { // Käuferangebot: Marktwert ±, minus 5 % Steuer
+    if (me.role !== 'makler') throw new Err('Nur der Makler', 403); if (g.status !== 'running') throw new Err('Spiel läuft nicht'); const e = estateOf(g), p = e.mine.find(x => x.id === b.id); if (!p) throw new Err('Immobilie nicht gefunden'); if (p.build) throw new Err('Es wird gerade umgebaut');
+    const price = Math.round(estVal(p) * rr(.94, 1.04)), tax = Math.round(price * EST_SELL_TAX); g.accounts[me.id].G += price - tax; parkOf(g).G += tax; e.mine = e.mine.filter(x => x !== p);
+    g.log.push({ t: Date.now(), type: 'immobilienverkauf', from: null, to: me.id, cur: 'G', amt: price - tax, note: `${p.name} · Verkauf ${price} G, Steuer ${tax} G` }); news(g, `🏠 Ein Makler hat eine Immobilie verkauft (${p.type}).`);
   },
   // ---- Schwarzmarkt (Inhalte privat, Transaktionen dokumentiert) ----
   bmOffer(g, me, b) {
