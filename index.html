@@ -631,8 +631,8 @@ function game() {
     a.append(ec);
   }
   a.append(l, el('button', { class: 'sec w', style: 'margin-top:40px', onclick: () => safeLeave([
-    '⚠ Wirklich von diesem Gerät abmelden?\n\nDein Zugang zu diesem Spiel (Rolle, Konto, Aktien, Kredite) wird von diesem Gerät gelöscht.',
-    '⚠ LETZTE WARNUNG – das kann NICHT rückgängig gemacht werden!\n\nEs gibt keine Möglichkeit, dich wieder anzumelden. Dein Konto bleibt im Spiel, aber niemand kann es mehr bedienen – auch du nicht.' + (S.st.me === S.st.hostId ? '\n\nDu bist der Spielleiter: Ohne dich kann niemand Karten ziehen oder das Spiel verwalten!' : '')], 'ABMELDEN', clearSession) }, 'Auf diesem Gerät abmelden'));
+    '⚠ Wirklich von diesem Gerät abmelden?\n\nDu kannst mit dem Spielcode und deinem Namen wieder einsteigen und bekommst deinen Charakter zurück. Der Zugang kann aber verloren gehen, zum Beispiel wenn das Spiel gelöscht wird oder der Server seine Daten verliert.',
+    '⚠ LETZTE WARNUNG\n\nNotiere dir den Spielcode ' + S.st.code + ' und deinen Namen. Ohne beides kommst du nicht zurück. Dein Konto bleibt im Spiel, bis du wieder beitrittst.' + (S.st.me === S.st.hostId ? '\n\nDu bist der Spielleiter: Solange du abgemeldet bist, kann niemand Karten ziehen oder das Spiel verwalten!' : '')], 'ABMELDEN', clearSession) }, 'Auf diesem Gerät abmelden'));
 
   if (st.slot && st.slot.on) {
     sec('casino'); slotCard(a);
