@@ -58,6 +58,7 @@ const LAW_ROUNDS = 3, FUND_AMOUNT = 100; // Gesetzesdauer: 3 Runden des Bürgerm
 const CONTRACT_TYPES = ['Kaufvertrag', 'Mietvertrag', 'Kaufoption', 'Vorkaufsrecht', 'Immobilienpartnerschaft', 'Privatkredit', 'Kreditverlängerung', 'Ratenzahlung', 'Schuldenerlass', 'Bürgschaft', 'Tauschvertrag', 'Handelsabkommen', 'Gewinnbeteiligung', 'Exklusivvertrag', 'Kooperation', 'Vertragsverlängerung', 'Einvernehmliche Kündigung', 'Vertragsänderung', 'Geheimhaltungsvereinbarung', 'Sondervereinbarung'];
 const CASE_CATS = { 'Vertragsbruch': 150, 'Betrug': 300, 'Verweigerte Zahlung': 100, 'Regelverletzung': 100, 'Polizeiverdacht': 200 }; // feste Geldstrafen je Kategorie (an Frei Parken)
 const VERDICTS = ['Freispruch', 'Rückzahlung', 'Schadensersatz', 'Vertragserfüllung', 'Geldstrafe', 'Verwarnung'], BROKER_RATE = 0.05;
+const own = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k); // Sicherheit: nur echte Einträge, keine eingebauten Namen wie 'constructor'
 const txt = (v, n = 300) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 const START = { G: 2500, D: 300, P: 500 }, BANK_G = 100000;
 const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -416,7 +417,7 @@ function view(g, pid) {
   };
 }
 setInterval(() => { for (const g of Object.values(games)) if (g && g.race && g.race.status === 'running' && raceSettle(g)) broadcast(g); }, 4000); // falls der Server mitten im Rennen neu startet
-function broadcast(g) { checkTiers(g); for (const c of clients[g.code] || []) c.res.write(`data: ${JSON.stringify(view(g, c.pid))}\n\n`); save(); }
+function broadcast(g) { g.touched = Date.now(); checkTiers(g); for (const c of clients[g.code] || []) c.res.write(`data: ${JSON.stringify(view(g, c.pid))}\n\n`); save(); }
 
 class Err extends Error { constructor(m, s = 400) { super(m); this.status = s; } }
 const clean = s => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, 20);
@@ -536,7 +537,7 @@ const actions = {
     if (g.status !== 'lobby') throw new Err('Spiel läuft bereits');
     const p = g.players.find(x => x.id === b.playerId); if (!p) throw new Err('Spieler nicht gefunden');
     if (b.role) {
-      if (!ROLES[b.role]) throw new Err('Ungültige Rolle');
+      if (!own(ROLES, b.role)) throw new Err('Ungültige Rolle');
       const other = g.players.find(x => x.role === b.role && x.id !== p.id);
       if (other) throw new Err(`${ROLES[b.role][0]} ist schon an ${other.name} vergeben`);
     }
@@ -797,7 +798,7 @@ const actions = {
   contractCreate(g, me, b) {
     if (g.status !== 'running') throw new Err('Spiel läuft nicht'); const type = CONTRACT_TYPES.includes(b.ctype) ? b.ctype : null; if (!type) throw new Err('Bitte einen Vertragstyp wählen');
     const title = clean(b.title), text = txt(b.text); if (!title || !text) throw new Err('Titel und Vertragsinhalt sind Pflicht');
-    const others = [...new Set((b.parties || []).filter(id => id !== me.id && g.players.some(p => p.id === id)))]; if (!others.length || others.length > 4) throw new Err('Wähle 1 bis 4 weitere Vertragspartner');
+    const others = [...new Set((Array.isArray(b.parties) ? b.parties : []).filter(id => id !== me.id && g.players.some(p => p.id === id)))]; if (!others.length || others.length > 4) throw new Err('Wähle 1 bis 4 weitere Vertragspartner');
     const amount = Number(b.amount) || 0; if (!Number.isInteger(amount) || amount < 0 || amount > 1e7) throw new Err('Ungültiger Betrag');
     const parties = [me.id, ...others]; let payer = null, payee = null, broker = null;
     if (amount > 0) { payer = b.payer; payee = b.payee; if (!parties.includes(payer) || !parties.includes(payee) || payer === payee) throw new Err('Zahler und Empfänger müssen verschiedene Vertragspartner sein'); }
@@ -822,7 +823,7 @@ const actions = {
   // ---- Gericht ----
   courtFile(g, me, b) {
     if (g.status !== 'running') throw new Err('Spiel läuft nicht'); const def = g.players.find(p => p.id === b.defendantId); if (!def || def.id === me.id) throw new Err('Ungültiger Beklagter');
-    if (!(b.category in CASE_CATS)) throw new Err('Bitte eine Kategorie wählen'); const desc = txt(b.desc); if (!desc) throw new Err('Bitte den Vorwurf beschreiben'); const amount = Number(b.amount) || 0; if (!Number.isInteger(amount) || amount < 0 || amount > 1e7) throw new Err('Ungültiger Betrag');
+    if (!own(CASE_CATS, b.category)) throw new Err('Bitte eine Kategorie wählen'); const desc = txt(b.desc); if (!desc) throw new Err('Bitte den Vorwurf beschreiben'); const amount = Number(b.amount) || 0; if (!Number.isInteger(amount) || amount < 0 || amount > 1e7) throw new Err('Ungültiger Betrag');
     if (b.contractId && !(g.contracts || []).some(c => c.id === b.contractId && c.parties.includes(me.id) && c.parties.includes(def.id))) throw new Err('Der Vertrag muss euch beide betreffen');
     if ((g.cases || []).filter(c => c.plaintiff === me.id && ['eingereicht', 'verhandlung', 'jury', 'entscheidung'].includes(c.status)).length >= 3) throw new Err('Maximal 3 offene Fälle');
     (g.cases ||= []).push({ id: rid(3), no: (g.caseNo = (g.caseNo || 0) + 1), plaintiff: me.id, defendant: def.id, category: b.category, desc, amount, contractId: b.contractId || null, status: 'eingereicht', lawyers: [], evidence: [], jurors: [], votes: {}, t: Date.now() });
@@ -877,7 +878,7 @@ const actions = {
   },
   policeFine(g, me, b) { // Strafen bis 200 G darf der Polizeichef selbst verhängen – nur nach Katalog und mit Ermittlungsergebnis (keine Willkür)
     if (me.role !== 'polizeichef') throw new Err('Nur der Polizeichef', 403); if (g.status !== 'running') throw new Err('Spiel läuft nicht');
-    const t = g.players.find(p => p.id === b.targetId); if (!t || t.id === me.id) throw new Err('Ungültiges Ziel'); if (!(b.category in CASE_CATS)) throw new Err('Bitte eine Kategorie wählen');
+    const t = g.players.find(p => p.id === b.targetId); if (!t || t.id === me.id) throw new Err('Ungültiges Ziel'); if (!own(CASE_CATS, b.category)) throw new Err('Bitte eine Kategorie wählen');
     let amt = CASE_CATS[b.category]; if (amt > POLICE_MAX) throw new Err(`Strafen über ${POLICE_MAX} G muss das Gericht verhängen – bitte dort einreichen`);
     const sec = ((g.secrets || {})[me.id] || []).find(x => x.id === b.secretId && x.target === t.id); if (!sec) throw new Err('Eine Strafe braucht ein Ermittlungsergebnis zu genau diesem Spieler'); if (sec.fined) throw new Err('Zu diesem Ermittlungsergebnis gibt es schon eine Strafe');
     const reason = txt(b.reason, 120); if (!reason) throw new Err('Begründung ist Pflicht'); useAbility(g, me, 'fine'); sec.fined = true; if ((g.papers || {})[t.id]) { delete g.papers[t.id]; news(g, `🚔 Die Polizeistrafe gegen ${t.name} ist geplatzt – die Papiere waren scheinbar in Ordnung.`); return; } amt = blackShield(g, t.id, amt, 'Polizeistrafe');
@@ -907,7 +908,7 @@ const actions = {
     g.accounts[me.id].G -= c; p.build = { to, cost: c }; p.rent = false; g.log.push({ t: Date.now(), type: 'immobilien', from: me.id, to: null, cur: 'G', amt: c, note: `Renovierung ${p.name}` });
   },
   estateExtra(g, me, b) {
-    if (me.role !== 'makler') throw new Err('Nur der Makler', 403); if (g.status !== 'running') throw new Err('Spiel läuft nicht'); const p = estateOf(g).mine.find(x => x.id === b.id), x = EST_EXTRAS[b.extra]; if (!p || !x) throw new Err('Ungültig'); if (p.build) throw new Err('Es wird schon umgebaut');
+    if (me.role !== 'makler') throw new Err('Nur der Makler', 403); if (g.status !== 'running') throw new Err('Spiel läuft nicht'); const p = estateOf(g).mine.find(x => x.id === b.id), x = own(EST_EXTRAS, b.extra) ? EST_EXTRAS[b.extra] : null; if (!p || !x) throw new Err('Ungültig'); if (p.build) throw new Err('Es wird schon umgebaut');
     if (!x.k.includes(p.kind)) throw new Err('Das passt nicht zu dieser Immobilie'); if (p.extras.includes(b.extra)) throw new Err('Gibt es hier schon'); if (p.cond < x.min) throw new Err(`Dafür muss der Zustand mindestens ${x.min} % sein`);
     const c = Math.round(p.base * x.c); if (g.accounts[me.id].G < c) throw new Err('Nicht genug G'); g.accounts[me.id].G -= c; p.build = { extra: b.extra, cost: c }; p.rent = false; g.log.push({ t: Date.now(), type: 'immobilien', from: me.id, to: null, cur: 'G', amt: c, note: `${x.n} · ${p.name}` });
   },
@@ -959,14 +960,14 @@ const actions = {
     if (!g.decks.karriere.length) { g.careerDone = true; news(g, '🏁 Karriere Ende: Alle Karrierekarten sind gezogen. Die Bilanz steht im Karriere-Tab.'); }
   },
   cardDraw(g, me, b) { // Karte wird ZUFÄLLIG gezogen und sofort angewendet – nichts wird ausgewählt
-    if (g.status !== 'running') throw new Err('Spiel läuft nicht'); const key = b.deck; if (!DECK_NAMES[key] || !DECKS[key]) throw new Err('Unbekannter Stapel');
+    if (g.status !== 'running') throw new Err('Spiel läuft nicht'); const key = b.deck; if (!own(DECK_NAMES, key) || !own(DECKS, key)) throw new Err('Unbekannter Stapel');
     const needs = TARGET_DECKS.includes(key), target = needs ? g.players.find(p => p.id === b.targetId) : null; if (needs && !target) throw new Err('Bitte wähle den Spieler, für den gezogen wird');
     const drawer = needs ? drawerFor(g, target.id) : g.hostId;
     if (me.id !== drawer) throw new Err(needs && target.id === g.hostId ? 'Karten für den Spielleiter zieht der Bankdirektor (ersatzweise der Polizeichef)' : 'Nur der Spielleiter zieht Karten', 403);
     const card = drawCard(g, key); applyCard(g, card, key, { target }); g.lastDraw = { deck: DECK_NAMES[key] + (card.cat ? ' · ' + card.cat : ''), title: card.t, desc: card.d, target: needs ? target.name : null, manual: !card.fx.length, t: Date.now() };
   },
   cardChoose(g, me, b) { // „Freie Wahl“: der betroffene Spieler entscheidet selbst
-    const c = (g.choices || []).find(x => x.id === b.choiceId && x.pid === me.id); if (!c) throw new Err('Keine offene Auswahl'); const o = c[b.pick]; if (!o) throw new Err('Bitte A oder B wählen');
+    const c = (g.choices || []).find(x => x.id === b.choiceId && x.pid === me.id); if (!c) throw new Err('Keine offene Auswahl'); const o = ['a', 'b'].includes(b.pick) ? c[b.pick] : null; if (!o) throw new Err('Bitte A oder B wählen');
     g.choices = g.choices.filter(x => x !== c); bankMove(g, me.id, o.cur, o.amt, 'karte', c.title); news(g, `🎴 ${me.name} wählt bei „${c.title}“: ${o.amt} ${o.cur}`);
   },
   setProperty(g, me, b) { // Wert der Grundstücke/Häuser je Spieler (Bewertungsmethode noch offen → vom Spielleiter eingetragen)
@@ -1002,7 +1003,11 @@ const json = (res, s, o) => { res.writeHead(s, { 'Content-Type': 'application/js
 const body = req => new Promise((ok, no) => { let d = ''; req.on('data', c => { d += c; if (d.length > 10000) { no(new Err('Zu groß')); req.destroy(); } }); req.on('end', () => { try { ok(d ? JSON.parse(d) : {}); } catch { no(new Err('Ungültige Anfrage')); } }); });
 
 // ---- Schutz vor Missbrauch: Anfragen-Limits pro IP, Obergrenze für Spiele, Sicherheits-Header ----
-const hits = new Map(), sseCount = new Map(), MAX_GAMES = 200;
+const hits = new Map(), sseCount = new Map(), MAX_GAMES = 200, IDLE_MS = 30 * 864e5;
+function pruneGames() { // nur wenn die Obergrenze erreicht ist: Spiele löschen, die seit 30 Tagen niemand mehr benutzt hat (ältestes zuerst)
+  const idle = Object.values(games).filter(g => g && !(clients[g.code] || new Set()).size && Date.now() - (g.touched || g.created || Date.now()) > IDLE_MS).sort((a, b) => (a.touched || a.created) - (b.touched || b.created));
+  while (Object.keys(games).length >= MAX_GAMES && idle.length) delete games[idle.shift().code];
+}
 const clientIp = req => String(req.headers['x-forwarded-for'] || '').split(',').pop().trim() || req.socket.remoteAddress || '?'; // hinter einem Proxy zählt der letzte Eintrag
 function limited(ip, key, max, windowMs) { // einfaches Fenster-Limit; true = zu viele Anfragen
   const k = ip + '|' + key, now = Date.now(), h = hits.get(k); if (!h || now - h.t > windowMs) { hits.set(k, { t: now, n: 1 }); return false; } return ++h.n > max;
@@ -1015,16 +1020,13 @@ const server = http.createServer(async (req, res) => {
   try {
     if (parts[0] === 'api') {
       const isEvents = parts[3] === 'events', isAction = parts[3] === 'action', isCreate = req.method === 'POST' && parts[1] === 'games' && parts.length === 2, isJoin = parts[3] === 'join' || parts[3] === 'preview';
+      if (isCreate && Object.keys(games).length >= MAX_GAMES) pruneGames();
       if (isCreate && (limited(ip, 'create', 10, 3600e3) || Object.keys(games).length >= MAX_GAMES)) throw new Err('Zu viele neue Spiele – bitte später nochmal versuchen', 429);
       if (isJoin && limited(ip, 'join', 120, 60e3)) throw new Err('Zu viele Versuche – bitte kurz warten', 429); // bremst das Durchprobieren von Codes und Namen
       if (isAction && limited(ip, 'act', 600, 60e3)) throw new Err('Zu viele Aktionen – bitte kurz warten', 429);
       if (isEvents) { const n = sseCount.get(ip) || 0; if (n >= 40) throw new Err('Zu viele offene Verbindungen', 429); sseCount.set(ip, n + 1); res.on('close', () => sseCount.set(ip, Math.max(0, (sseCount.get(ip) || 1) - 1))); }
     }
     if (parts[0] === 'api') {
-      if (req.method === 'GET' && parts[1] === 'info') {
-        const ips = Object.values(os.networkInterfaces()).flat().filter(i => i.family === 'IPv4' && !i.internal).map(i => `http://${i.address}:${PORT}`);
-        return json(res, 200, { urls: ips });
-      }
       if (req.method === 'POST' && parts[1] === 'games' && parts.length === 2) {
         const b = await body(req), name = clean(b.name), host = clean(b.hostName), max = parseInt(b.max, 10);
         if (!name) throw new Err('Bitte einen Spielnamen eingeben');
@@ -1058,7 +1060,7 @@ const server = http.createServer(async (req, res) => {
         }
         if (req.method === 'POST' && parts[3] === 'action') {
           const b = await body(req), me = auth(g, b.token); if (g.status === 'ended') throw new Err('Das Spiel ist beendet');
-          if (!actions[b.type]) throw new Err('Unbekannte Aktion');
+          if (!own(actions, b.type)) throw new Err('Unbekannte Aktion');
           actions[b.type](g, me, b); broadcast(g); return json(res, 200, { ok: true });
         }
       }
