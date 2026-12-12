@@ -275,6 +275,29 @@ main>h1{font-size:1.08rem;margin:10px 0 14px;padding-bottom:12px;position:relati
 .splash::before{content:'';position:fixed;inset:0;z-index:0;background-image:var(--ww-svg1);background-size:300px 300px;opacity:.9;-webkit-mask-image:radial-gradient(ellipse 75% 55% at 50% 25%,#000 15%,transparent 80%);mask-image:radial-gradient(ellipse 75% 55% at 50% 25%,#000 15%,transparent 80%);pointer-events:none}
 .splash::after{content:'';position:fixed;inset:0;z-index:1;pointer-events:none;background:radial-gradient(ellipse 85% 70% at 50% 40%,transparent 45%,rgba(2,4,9,.72) 100%),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .10 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");background-size:auto,180px 180px;opacity:1}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* ---- Metall-Karten – Gold/Platin/Black in gebürstetem Metall ---- */
+.pcard.pcard.t-gold,.pcard.pcard.t-platin,.pcard.pcard.t-black{box-shadow:0 18px 40px -14px rgba(0,0,0,.75),0 0 0 1px rgba(255,255,255,.18) inset,0 0 0 6px rgba(0,0,0,.06) inset}
+.pcard.pcard.t-gold{background:repeating-linear-gradient(90deg,rgba(255,255,255,.07) 0 1px,transparent 1px 3px),repeating-linear-gradient(90deg,rgba(80,50,0,.06) 0 1px,transparent 1px 5px),linear-gradient(160deg,#f7e3a1 0%,#d8ad55 30%,#b78833 55%,#e9c977 78%,#a97a28 100%)}
+.pcard.pcard.t-platin{background:repeating-linear-gradient(90deg,rgba(255,255,255,.12) 0 1px,transparent 1px 3px),repeating-linear-gradient(45deg,rgba(40,60,90,.05) 0 1px,transparent 1px 6px),repeating-linear-gradient(-45deg,rgba(40,60,90,.05) 0 1px,transparent 1px 6px),linear-gradient(160deg,#f4f6fa 0%,#c3cad6 32%,#9aa4b4 58%,#e3e7ee 80%,#8d97a8 100%)}
+.pcard.pcard.t-black{background:radial-gradient(120% 90% at 20% 0%,#26262c 0%,#111114 45%,#050506 100%)}
+.pcard.pcard.t-gold::before,.pcard.pcard.t-platin::before,.pcard.pcard.t-black::before{background:radial-gradient(circle at var(--gx) var(--gy),rgba(255,255,255,.35),transparent 50%),repeating-radial-gradient(circle at 112% 120%,transparent 0 9px,rgba(255,255,255,.10) 9px 10px);mix-blend-mode:soft-light}
+.pcard.pcard.t-black::before{background:radial-gradient(circle at var(--gx) var(--gy),rgba(255,255,255,.10),transparent 50%);mix-blend-mode:normal}
+/* Prägeschrift */
+.pcard.pcard.t-gold .pc-name,.pcard.pcard.t-gold .pc-no,.pcard.pcard.t-gold .pc-brand,.pcard.pcard.t-gold .pc-bal{color:#3a2805;text-shadow:0 1px 0 rgba(255,240,190,.75),0 -1px 0 rgba(60,35,0,.35)}
+.pcard.pcard.t-platin .pc-name,.pcard.pcard.t-platin .pc-no,.pcard.pcard.t-platin .pc-brand,.pcard.pcard.t-platin .pc-bal{color:#1d2430;text-shadow:0 1px 0 rgba(255,255,255,.8),0 -1px 0 rgba(20,30,50,.3)}
+.pcard.pcard.t-black .pc-name,.pcard.pcard.t-black .pc-no,.pcard.pcard.t-black .pc-brand,.pcard.pcard.t-black .pc-bal{background:linear-gradient(180deg,#f8e3a6 0%,#d8ac52 45%,#a87a2a 55%,#f0d58c 100%);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none}
+.pcard.pcard.t-black .pc-bal small{-webkit-text-fill-color:#d8ac52}
+.pcard.pcard.t-gold .pc-name,.pcard.pcard.t-platin .pc-name,.pcard.pcard.t-black .pc-name{font-family:'WW Cinzel',serif;letter-spacing:.16em;line-height:1.05}
+.pcard.pcard.t-gold,.pcard.pcard.t-platin,.pcard.pcard.t-black{padding-bottom:19px}
+.pcard.pcard.t-gold .pc-no,.pcard.pcard.t-platin .pc-no,.pcard.pcard.t-black .pc-no{letter-spacing:.18em;font-weight:700}
+/* Chip in echtem Gold */
+.pcard.pcard.t-gold .pc-chip,.pcard.pcard.t-platin .pc-chip,.pcard.pcard.t-black .pc-chip{background:linear-gradient(135deg,#fff1b8,#d9a943 45%,#a87a24 60%,#f3d684)}
+/* Stufen-Plakette */
+.pcard.pcard.t-gold .pc-tier,.pcard.pcard.t-platin .pc-tier{background:transparent;box-shadow:0 0 0 1px currentColor inset;font-family:'WW Cinzel',serif}
+.pcard.pcard.t-black .pc-tier{background:transparent;font-family:'WW Cinzel',serif;color:#e8c878;box-shadow:0 0 0 1px rgba(232,200,120,.6) inset}
+.pcard.pcard.t-black{box-shadow:0 18px 40px -14px rgba(0,0,0,.85),0 0 0 1px rgba(224,187,106,.45) inset,0 0 0 7px rgba(0,0,0,.25) inset,0 0 0 8px rgba(224,187,106,.18) inset}
+.sp-card .pcard.pcard.t-gold,.sp-card .pcard.pcard.t-platin,.sp-card .pcard.pcard.t-black{padding:16px 22px 14px}.sp-card .pcard.pcard .pc-tier{font-family:inherit;font-weight:800;font-size:clamp(.5rem,2.3vw,.6rem);letter-spacing:.14em;padding:4px 9px;flex:0 0 auto}.sp-card .pcard.pcard .pc-brand{text-align:left;min-width:0;font-size:clamp(.56rem,2.7vw,.72rem);letter-spacing:.1em}
+.pcard.pcard .pc-bal.neg{background:none;color:#c8102e;-webkit-text-fill-color:#c8102e;text-shadow:none}
 </style>
 </head>
 <body>
@@ -312,6 +335,7 @@ function safeLeave(steps, word, done) {
 function clearSession() { localStorage.removeItem('mdlc'); S.es?.close(); S.code = S.token = S.st = null; history.replaceState(null, '', '/'); render(); }
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const TIER_PERKS = { gold: 'Kredite 8 % Zins · Umtausch P → G/D nur 3 % · Kredit bis 2.000 G', platin: 'Aktien-Gewinnsteuer 25 % statt 30 % · Kredit bis 3.000 G', black: 'Schutzschild: 1× pro Spiel halbe Polizeistrafe oder Sonderkarte · Kredit bis 5.000 G' };
 const TIER_LBL = { gold: 'GOLD', platin: 'PLATIN', black: 'BLACK' }, TIER_FULL = { gold: 'Gold Card', platin: 'Platin Card', black: 'Black Card' };
 const tierChip = t => t ? el('span', { class: 'tchip t-' + t }, '✦ ' + TIER_LBL[t]) : '';
 let uid = 0;
@@ -575,7 +599,7 @@ function showTierUp(t) {
   const st = S.st, me = st.players.find(p => p.id === st.me), ac = st.account; if (!ac) return;
   openModal(el('div', { class: 'tierup' }, el('div', { class: 'mu', style: 'letter-spacing:.35em;text-transform:uppercase' }, 'Aufstieg'), el('h2', { class: 'tu-title' }, t.name + ' freigeschaltet'),
     cardEl({ tier: t.id, name: me.name, role: st.roles[me.role].name, G: ac.G, D: ac.D, P: ac.P, rnd: st.rnd, seed: st.me, reveal: true }),
-    el('p', { class: 'mu' }, `Gesamtvermögen ab ${fmt(t.min)} G – willkommen im Club.`), el('button', { class: 'w', onclick: closeModal }, 'Weiter')), 'tier-' + t.id);
+    el('p', { class: 'mu' }, `Gesamtvermögen ab ${fmt(t.min)} G – willkommen im Club.`), el('p', { class: 'mu small' }, 'Neu für dich: ' + TIER_PERKS[t.id]), el('button', { class: 'w', onclick: closeModal }, 'Weiter')), 'tier-' + t.id);
   confetti(t.id === 'black' ? ['#e0bb6a', '#fff1c0', '#7a5b1c', '#ffffff'] : t.id === 'platin' ? ['#cfe0ff', '#ffffff', '#b98cff', '#8f9cb6'] : ['#ffe9a0', '#e8bb4c', '#fff', '#b8821c']);
 }
 
@@ -677,7 +701,7 @@ function lobby() {
 
 // ---- Rollenkarten (nur Anzeige, ändert keine Regeln) ----
 const ROLE_HELP = {
-  bankdirektor: { who: 'führt die Bank, bestätigt LOS und Kredite.', job: 'Du führst die Bank und hältst das Geld im Spiel am Laufen.', can: ['LOS-Meldungen der anderen bestätigen oder ablehnen', 'Kreditanträge annehmen und einmal Zahlungsaufschub gewähren', 'Aus der Bankreserve auszahlen oder einziehen (immer mit Begründung)', 'Als Einziger aus der Frei-Parken-Kasse auszahlen'], tip: ['Alles, was dich selbst betrifft (dein LOS, dein Kredit, Auszahlung an dich), gibt der Polizeichef frei, ohne Polizeichef der Spielleiter.', 'Dein Gehalt hängt von der Bankreserve ab: über 500.000 G 1.500, über 200.000 G 800, über 150.000 G 600, über 110.000 G 500, ab 50.000 G 400, ab 10.000 G 300, darunter 100, bei leerer Bank oder im Minus 50.', 'Zahlst du einem Spieler zwischen zwei seiner LOS zusammen 1.000 G oder mehr aus (Bank oder Frei Parken), muss der Polizeichef das freigeben.', 'Du siehst die Buchungen aller, aber nicht Börse, Casino und Immobilien.'] },
+  bankdirektor: { who: 'führt die Bank, bestätigt LOS und Kredite.', job: 'Du führst die Bank und hältst das Geld im Spiel am Laufen.', can: ['LOS-Meldungen der anderen bestätigen oder ablehnen', 'Kreditanträge annehmen und Zahlungsaufschub gewähren (der erste kostenlos, jeder weitere +10 % Zinsen)', 'Aus der Bankreserve auszahlen oder einziehen (immer mit Begründung)', 'Als Einziger aus der Frei-Parken-Kasse auszahlen'], tip: ['Alles, was dich selbst betrifft (dein LOS, dein Kredit, Auszahlung an dich), gibt der Polizeichef frei, ohne Polizeichef der Spielleiter.', 'Dein Gehalt hängt von der Bankreserve ab: über 500.000 G 1.500, über 200.000 G 800, über 150.000 G 600, über 110.000 G 500, ab 50.000 G 400, ab 10.000 G 300, darunter 100, bei leerer Bank oder im Minus 50.', 'Zahlst du einem Spieler zwischen zwei seiner LOS zusammen 1.000 G oder mehr aus (Bank oder Frei Parken), muss der Polizeichef das freigeben.', 'Du siehst die Buchungen aller, aber nicht Börse, Casino und Immobilien.'] },
   polizeichef: { who: 'ermittelt, verhängt kleine Strafen, gibt große Auszahlungen frei.', job: 'Du sorgst für Ordnung und kontrollierst die Mächtigen.', can: ['Einmal pro Runde eine Untersuchung mit Begründung (letzte Buchungen eines Spielers)', 'Mit Ermittlungsergebnis selbst strafen, bis 200 G nach Katalog, einmal pro Runde', 'Ermittlungsergebnisse als Beweis vor Gericht vorlegen', 'Große Casino-Auszahlungen, große Bank-Auszahlungen (ab 1.000 G) und alles in eigener Sache des Bankdirektors freigeben'], tip: ['Strafen ab 300 G gehen nur übers Gericht.', 'Bestrafte können Einspruch einlegen. Bei Freispruch wird zurückgebucht.', 'Du kommst nie in die Jury.'] },
   buergermeister: { who: 'stellt Gesetze zur Abstimmung.', job: 'Du machst die Gesetze der Stadt.', can: ['Einmal pro Runde ein Gesetz zur Abstimmung stellen', 'Einmal pro Spiel ein Förderprogramm vorschlagen (100 G für jeden aus der Bank)', 'Die Abstimmung beenden, sobald mehr als die Hälfte abgestimmt hat'], tip: ['Alle stimmen mit ab, auch du. Ohne Mehrheit kein Gesetz.'] },
   journalist: { who: 'recherchiert über Spieler und veröffentlicht Infos.', job: 'Du deckst auf, was andere lieber verbergen.', can: ['Einmal pro Runde über einen Spieler recherchieren (3 überprüfbare Fakten)', 'Einmal pro Runde einen Hinweis zur nächsten Aktienkarte bekommen', 'Einmal pro Runde eine deiner geheimen Infos öffentlich machen'], tip: ['Kontostände und Schwarzmarkt-Geschäfte findest du nie heraus.'] },
@@ -720,6 +744,7 @@ function game() {
     if (nx) { const pc = Math.max(2, Math.min(100, (w.total - nx.from) / (nx.min - nx.from) * 100)); wc.append(el('div', { class: 'pbar to-' + nx.id }, el('i', { style: `width:${pc.toFixed(1)}%` })), el('div', { class: 'mu', style: 'margin-top:6px' }, `Noch ${fmt(nx.missing)} G bis zur ${nx.name} (ab ${fmt(nx.min)} G Gesamtvermögen)`)); }
     else wc.append(el('div', { class: 'maxed' }, '✦ HÖCHSTE STUFE – BLACK CARD ✦'));
     wc.append(el('div', { class: 'ladder' }, st.tiers.map((t, i) => el('div', { class: `lt t-${t.id}` + (cd.rank > i ? ' ok' : '') + (cd.rank === i + 1 ? ' cur' : '') }, el('b', {}, (cd.rank > i ? '✦ ' : '🔒 ') + TIER_LBL[t.id]), el('small', {}, 'ab ' + fmt(t.min) + ' G')))));
+    wc.append(el('details', { class: 'perks' }, el('summary', { class: 'mu', style: 'cursor:pointer;margin-top:8px' }, 'Kartenvorteile ansehen'), ...st.tiers.map((t, i) => el('div', { class: 'mu small', style: 'margin-top:6px' + (cd.rank > i ? ';color:#e8d39a' : '') }, el('b', {}, (cd.rank > i ? '✦ ' : '🔒 ') + TIER_FULL[t.id] + ': '), TIER_PERKS[t.id])), el('div', { class: 'mu small', style: 'margin-top:6px' }, 'Jede Stufe hat auch die Vorteile darunter. Sie gelten, solange dein Vermögen über der Grenze bleibt.')));
     a.append(wc);
     const go2 = id => () => { const e = document.getElementById(id); if (e) e.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
     a.append(el('div', { class: 'qa' }, [['💸', 'Überweisen', 'c-pay'], ['🔄', 'Umtausch', 'c-exc'], ['⛳', 'LOS melden', 'c-los']].map(([i, t, id]) => el('button', { class: 'qb', onclick: go2(id) }, el('span', { style: 'font-size:1.3rem' }, i), t))));
@@ -777,12 +802,12 @@ function game() {
   a = secs.bank;
   // Kredite
   const ST = { requested: 'beantragt', active: 'aktiv', repaid: 'zurückgezahlt', rejected: 'abgelehnt' }, kc = el('div', { class: 'card' }, el('h2', {}, `Kredite (${Math.round(st.rate * 100)} % Zins)`));
-  kc.append(el('div', { class: 'row' }, [500, 1000, 1500].map(v => el('button', { class: 'sec', onclick: () => confirm(`${v} G beantragen? Rückzahlung: ${Math.round(v * (1 + st.rate))} G`) && act('loanRequest', { amount: v }) }, v + ' G'))));
+  kc.append(el('div', { class: 'row' }, [500, 1000, 1500, ...(st.loanExtra || [])].map(v => el('button', { class: 'sec', onclick: () => confirm(`${v} G beantragen? Rückzahlung: ${Math.round(v * (1 + st.rate))} G`) && act('loanRequest', { amount: v }) }, v + ' G'))));
   st.loans.filter(l => l.status !== 'rejected' && l.status !== 'repaid' || l.pid === st.me).forEach(l => {
     const own = l.pid === st.me, due = l.dueIn === null ? '' : l.dueIn > 0 ? ` · fällig in ${l.dueIn} LOS` : l.dueIn === 0 ? ' · FÄLLIG' : ' · ÜBERFÄLLIG';
-    const row = el('div', { class: 'pl' }, el('b', {}, `${own ? 'Du' : nm(l.pid)}: ${fmt(l.principal)} G → ${fmt(l.repay)} G`), el('div', { class: 'mu' }, ST[l.status] + due + (l.deferred ? ' · Aufschub gewährt' : '')));
+    const row = el('div', { class: 'pl' }, el('b', {}, `${own ? 'Du' : nm(l.pid)}: ${fmt(l.principal)} G → ${fmt(l.repay)} G`), el('div', { class: 'mu' }, ST[l.status] + due + (l.defers ? ` · ${l.defers}× Aufschub` : '')));
     if (l.canDecide) row.append(el('div', { class: 'row', style: 'margin-top:6px' }, el('button', { onclick: () => act('loanDecision', { loanId: l.id, approve: true }) }, 'Genehmigen'), el('button', { class: 'red', onclick: () => act('loanDecision', { loanId: l.id, approve: false }) }, 'Ablehnen')));
-    if (l.canDefer) row.append(el('button', { class: 'sec w', onclick: () => confirm('Zahlungsaufschub (+1 LOS) gewähren? Nur einmal pro Kredit.') && act('loanDeferral', { loanId: l.id }) }, 'Aufschub gewähren (+1 LOS)'));
+    if (l.canDefer) { const fee = l.defers ? l.deferFee : 0; row.append(el('button', { class: 'sec w', onclick: () => confirm(fee ? `Weiteren Aufschub (+1 LOS) gewähren? Das kostet ${nm(l.pid)} ${fmt(fee)} G zusätzliche Zinsen.` : 'Zahlungsaufschub (+1 LOS) gewähren? Der erste Aufschub ist kostenlos, jeder weitere kostet 10 % der Kreditsumme extra.') && act('loanDeferral', { loanId: l.id }) }, fee ? `Weiterer Aufschub (+1 LOS, +${fmt(fee)} G Zinsen)` : 'Aufschub gewähren (+1 LOS)')); }
     if (own && l.status === 'active') row.append(el('button', { class: 'w', onclick: () => act('loanRepay', { loanId: l.id }) }, `Jetzt zurückzahlen (${fmt(l.repay)} G)`));
     kc.append(row);
   });

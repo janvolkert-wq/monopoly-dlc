@@ -9,7 +9,7 @@ const ROLES = {
   journalist: ['Journalist', 250], makler: ['Immobilienmakler', 250], casino: ['Casino-Besitzer', 500],
   anwalt: ['Rechtsanwalt', 250], investor: ['Investor', 250], normal1: ['Normalspieler 1', 200], normal2: ['Normalspieler 2', 200],
 };
-const TIERS = { 500: 550, 1000: 1100, 1500: 1650 }, LATE_FEE = 50, BONUS = 100;
+const TIERS = { 500: 550, 1000: 1100, 1500: 1650 }, LATE_FEE = 50, BONUS = 100, DEFER_FEE = 0.10; // DEFER_FEE: Zinsaufschlag ab dem 2. Zahlungsaufschub
 // Aktienmarkt (Kap. 9): 6 Firmen à 100 G. Ereigniskarten sind ein ENTWURF (Beispiele aus der Übergabe + wenige Ergänzungen)
 const COMPANIES = [['mt', 'NovaTech', 'Technologie', 140], ['re', 'Royal Estates', 'Immobilien', 110], ['ge', 'Global Energy', 'Energie', 90], ['ff', 'FastFood Group', 'Gastronomie', 65], ['tx', 'TransportX', 'Transport', 80], ['gs', 'Gold & Silver', 'Rohstoffe', 125], ['s1', 'NeoLabs', 'Startup', 30], ['s2', 'RocketGreen', 'Startup', 22]]; // 4. Wert = Startkurs (ENTWURF) = Basiswert, zu dem der Kurs langfristig zurückkehrt
 const BASE = Object.fromEntries(COMPANIES.map(c => [c[0], c[3]]));
@@ -97,7 +97,7 @@ function activeLaws(g) {
   return (g.laws || []).filter(l => now < l.until).map(l => ({ ...LAWS.find(x => x.id === l.id), left: l.until - now }));
 }
 const hasLaw = (g, id) => activeLaws(g).some(l => l.id === id);
-const sellRate = g => hasLaw(g, 'boerse') ? 0 : SELL_FEE;
+const sellRate = (g, pid) => hasLaw(g, 'boerse') ? 0 : pid && rankOf(g, pid) >= 2 ? 0.25 : SELL_FEE; // ab Platin 25 % statt 30 %
 function lawRec(g, id) { const m = g.players.find(p => p.role === 'buergermeister'), now = m ? (g.los || {})[m.id] || 0 : 0; return (g.laws || []).find(l => l.id === id && now < l.until); }
 function bankMove(g, pid, cur, amt, type, note) { // amt > 0: Bank gibt, amt < 0: Spieler zahlt (G läuft über die Bankreserve; D/P entstehen bzw. verschwinden)
   if (!amt) return; if (cur === 'G') g.bank.G -= amt; g.accounts[pid][cur] += amt;
@@ -115,13 +115,22 @@ const D_LIMIT = 1000, FTS = 5, INVEST_BONUS = 50;
 // Gesamtvermögen = G + D + P + Aktien + Grundstücke − Schulden (wie die Endabrechnung). Schwellen per Umgebungsvariable änderbar.
 const tierMin = (k, d) => { const v = Number(process.env[k]); return Number.isFinite(v) && v > 0 ? v : d; };
 const CARD_TIERS = [ // aufsteigend: Rang 1 = Gold, 2 = Platin, 3 = Black
-  { id: 'gold', name: 'Gold Card', min: tierMin('CARD_GOLD', 8000) },
-  { id: 'platin', name: 'Platin Card', min: tierMin('CARD_PLATIN', 12000) },
-  { id: 'black', name: 'Black Card', min: tierMin('CARD_BLACK', 20000) },
+  { id: 'gold', name: 'Gold Card', min: tierMin('CARD_GOLD', 10000) },
+  { id: 'platin', name: 'Platin Card', min: tierMin('CARD_PLATIN', 18000) },
+  { id: 'black', name: 'Black Card', min: tierMin('CARD_BLACK', 40000) },
 ];
 const PUBLIC_TIERS = process.env.TIERS_PUBLIC !== '0'; // true: alle sehen die Kartenstufe der anderen (nicht den Kontostand)
 const tierRank = w => CARD_TIERS.reduce((r, t, i) => w >= t.min ? i + 1 : r, 0);
 const tierOf = w => CARD_TIERS[tierRank(w) - 1] || null;
+// Kartenboni (gelten, solange man die Stufe hält): Gold 1 · Platin 2 · Black 3 – jede Stufe hat auch die Boni darunter
+const rankOf = (g, pid) => g.accounts && g.accounts[pid] ? tierRank(worthOf(g, pid).total) : 0;
+const LOAN_EXTRA = { 1: [2000], 2: [2000, 3000], 3: [2000, 3000, 5000] }; // zusätzliche Kreditstufen
+const loanRate = (g, pid) => Math.min(hasLaw(g, 'nied') ? 0.05 : 0.10, rankOf(g, pid) >= 1 ? 0.08 : 0.10); // ab Gold 8 % Zins
+const feeBankOf = (g, pid) => rankOf(g, pid) >= 1 ? 0.01 : FEE_BANK; // ab Gold: Umtausch P → G/D 3 % statt 5 % (Bankanteil sinkt)
+function blackShield(g, pid, amt, what) { // Black Card: einmal pro Spiel wird eine Polizeistrafe oder negative Sonderkarte halbiert
+  if (amt <= 0 || rankOf(g, pid) < 3 || (g.shield ||= {})[pid]) return amt; g.shield[pid] = true; const n = Math.round(amt / 2);
+  news(g, `🛡️ Black-Card-Schutzschild: ${pname(g, pid)} zahlt bei „${what}“ nur ${n} statt ${amt} G`); return n;
+}
 function worthOf(g, pid, st) {
   st ||= stocksOf(g);
   const a = g.accounts[pid], stocks = COMPANIES.reduce((n, c) => n + heldOf(g, pid, c[0]) * st.prices[c[0]], 0), property = ((g.property || {})[pid] || 0) + estOwned(g, pid),
@@ -256,7 +265,7 @@ function offerSecret(g, id) { // Inhalt der Schwarzmarkt-Angebote: Informationen
 }
 function applyCard(g, card, deckKey, ctx) {
   const { target } = ctx, active = g.players.filter(p => !(g.bankrupt || []).some(x => x.pid === p.id && x.status === 'bestätigt')), st = stocksOf(g), notes = [];
-  const give = (f, p) => bankMove(g, p.id, f.cur, f.amt, 'karte', card.t);
+  const give = (f, p) => bankMove(g, p.id, f.cur, deckKey === 'sonder' && f.amt < 0 ? -blackShield(g, p.id, -f.amt, card.t) : f.amt, 'karte', card.t);
   for (const f of card.fx) {
     if (f.k === 'give') (f.who === 'all' ? active : [target]).forEach(p => give(f, p));
     else if (f.k === 'choice') { (g.choices ||= []).push({ id: rid(3), pid: target.id, title: card.t, a: f.a, b: f.b }); notes.push(`${target.name} muss wählen`); }
@@ -355,14 +364,14 @@ function view(g, pid) {
     account: g.status === 'running' && me ? g.accounts[pid] : null, // Konten nur für den Besitzer sichtbar
     pending: g.status === 'running' ? (g.pending || []).filter(r => r.pid === pid || approverId(g, r.pid) === pid).map(r => ({ id: r.id, pid: r.pid, canApprove: approverId(g, r.pid) === pid })) : [],
     los: (g.los || {})[pid] || 0,
-    loans: (g.loans || []).filter(l => l.pid === pid || approverId(g, l.pid) === pid).map(l => ({ id: l.id, pid: l.pid, principal: l.principal, repay: l.repay, status: l.status, canDecide: l.status === 'requested' && approverId(g, l.pid) === pid, deferred: !!l.deferred, canDefer: l.status === 'active' && !l.deferred && approverId(g, l.pid) === pid, dueIn: l.status === 'active' ? l.dueLos - ((g.los || {})[l.pid] || 0) : null })),
-    stocks: g.status === 'running' ? (() => { const st = stocksOf(g); return { last: st.last, seq: st.seq || 0, tax: SELL_FEE, hist: st.hist.slice(-150).map(h => ({ p: COMPANIES.map(c => h.p[c[0]]), e: h.e })), companies: COMPANIES.map(([id, name, sector]) => ({ id, name, sector, base: st.base[id], price: st.prices[id], prev: st.prev[id], held: heldOf(g, pid, id), avg: heldOf(g, pid, id) ? Math.round((((g.cost || {})[pid] || {})[id] ?? heldOf(g, pid, id) * st.base[id]) / heldOf(g, pid, id)) : 0 })) }; })() : null,
+    loans: (g.loans || []).filter(l => l.pid === pid || approverId(g, l.pid) === pid).map(l => ({ id: l.id, pid: l.pid, principal: l.principal, repay: l.repay, status: l.status, canDecide: l.status === 'requested' && approverId(g, l.pid) === pid, deferred: !!l.deferred, defers: l.defers || (l.deferred ? 1 : 0), deferFee: Math.round(l.principal * DEFER_FEE), canDefer: l.status === 'active' && approverId(g, l.pid) === pid, dueIn: l.status === 'active' ? l.dueLos - ((g.los || {})[l.pid] || 0) : null })),
+    stocks: g.status === 'running' ? (() => { const st = stocksOf(g); return { last: st.last, seq: st.seq || 0, tax: pid ? sellRate(g, pid) || SELL_FEE : SELL_FEE, hist: st.hist.slice(-150).map(h => ({ p: COMPANIES.map(c => h.p[c[0]]), e: h.e })), companies: COMPANIES.map(([id, name, sector]) => ({ id, name, sector, base: st.base[id], price: st.prices[id], prev: st.prev[id], held: heldOf(g, pid, id), avg: heldOf(g, pid, id) ? Math.round((((g.cost || {})[pid] || {})[id] ?? heldOf(g, pid, id) * st.base[id]) / heldOf(g, pid, id)) : 0 })) }; })() : null,
     rnd: rnd(g, pid), used: usedMap(g, pid), freeArmed: !!(g.freeSell || {})[pid], secrets: (g.secrets || {})[pid] || [], news: (g.news || []).slice(-15).reverse(),
     laws: g.status === 'running' ? { library: LAWS, active: activeLaws(g), vote: g.vote ? { id: g.vote.id, lawId: g.vote.lawId, name: g.vote.lawId === 'fund' ? 'Förderprogramm' : LAWS.find(x => x.id === g.vote.lawId).name, desc: g.vote.lawId === 'fund' ? `Jeder Spieler erhält ${FUND_AMOUNT} G von der Bank.` : LAWS.find(x => x.id === g.vote.lawId).desc, voted: Object.keys(g.vote.votes).length, total: g.players.length, need: Math.floor(g.players.length / 2) + 1, mine: g.vote.votes[pid] } : null } : null,
     casino: g.status === 'running' && me && me.role === 'casino' ? { P: casinoOf(g).P, log: casinoOf(g).log.slice(-60).reverse(), limit: CASINO_LIMIT, big: CASINO_BIG } : null,
     slot: g.status === 'running' ? { on: g.players.some(p => p.role === 'casino'), owner: me?.role === 'casino', stake: SLOT_STAKE, fruits: [...SLOT_FRUITS, SLOT_SPECIAL], last: (g.spins || {})[pid] || null } : null,
     casinoReq: g.status === 'running' ? (casinoOf(g).req || []).filter(r => me && (me.role === 'casino' || casinoApprover(g) === pid)).map(r => ({ id: r.id, to: r.to, amount: r.amount, note: r.note, canDecide: casinoApprover(g) === pid })) : [],
-    ex: { fees: { casino: FEE_CASINO, bank: FEE_BANK }, los: (g.los || {})[pid] || 0, dLeft: D_LIMIT - dEx(g, pid).used, dLimit: D_LIMIT }, rate: hasLaw(g, 'nied') ? 0.05 : 0.10,
+    ex: { fees: { casino: FEE_CASINO, bank: pid && g.accounts && g.accounts[pid] ? feeBankOf(g, pid) : FEE_BANK }, los: (g.los || {})[pid] || 0, dLeft: D_LIMIT - dEx(g, pid).used, dLimit: D_LIMIT }, rate: pid && g.accounts && g.accounts[pid] ? loanRate(g, pid) : hasLaw(g, 'nied') ? 0.05 : 0.10, loanExtra: pid && g.accounts && g.accounts[pid] ? LOAN_EXTRA[rankOf(g, pid)] || [] : [],
     decks: Object.entries(DECKS).filter(([k]) => k !== 'karriere').map(([k, v]) => ({ key: k, name: DECK_NAMES[k], left: (g.decks || {})[k]?.length ?? v.length, total: v.length, target: TARGET_DECKS.includes(k) })), lastDraw: g.lastDraw || null, choices: (g.choices || []).filter(c => c.pid === pid),
     drawTargets: g.players.filter(p => drawerFor(g, p.id) === pid).map(p => p.id), canDrawEvents: pid === g.hostId,
     salaryNext: g.status === 'running' && me ? losPay(g, pid, true) : null,
@@ -451,7 +460,7 @@ function trade(g, me, b, buy) { // Investor-„Gebührenfrei“ wird nur verbrau
     const inv = lawRec(g, 'invest'); if (inv && !inv.paid[me.id]) { inv.paid[me.id] = true; bankMove(g, me.id, 'G', INVEST_BONUS, 'gesetz', 'Investitionsförderung'); }
     if (hasLaw(g, 'aufsicht')) news(g, `📋 Börsenaufsicht: ${me.name} kauft ${q} × ${co[1]} à ${price} G`); return; }
   const held = h[id] || 0; if (held < q) throw new Err('So viele Aktien besitzt du nicht'); if (free && (total > Math.round(cb[id] * q / held) || hasLaw(g, 'fts'))) delete g.freeSell[me.id];
-  const basis = Math.round(cb[id] * q / held), profit = total - basis, rate = free ? 0 : sellRate(g), fee = profit > 0 ? Math.round(profit * rate) : 0, feeBank = Math.round(fee / 3); // Gewinnsteuer 30 %: ein Drittel (10 % des Gewinns) an die Bank, zwei Drittel (20 %) an Frei Parken
+  const basis = Math.round(cb[id] * q / held), profit = total - basis, rate = free ? 0 : sellRate(g, me.id), fee = profit > 0 ? Math.round(profit * rate) : 0, feeBank = Math.round(fee / 3); // Gewinnsteuer 30 %: ein Drittel (10 % des Gewinns) an die Bank, zwei Drittel (20 %) an Frei Parken
   h[id] -= q; cb[id] = h[id] ? cb[id] - basis : 0; acc.G += total - fee - fts; (g.mkt ||= { G: 0 }).G -= total; g.bank.G += fts + feeBank; parkOf(g).G += fee - feeBank; // Verstecktes Marktkonto (g.mkt): nimmt Käufe auf, zahlt Verkäufe voll aus (darf ins Minus) – die Bankreserve bleibt unberührt, nur die Transaktionssteuer geht an die Bank
   g.log.push({ t: Date.now(), type: 'aktienverkauf', from: null, to: me.id, cur: 'G', amt: total - fee, note: `${q} × ${co[1]} à ${price} G (${profit >= 0 ? 'Gewinn' : 'Verlust'} ${Math.abs(profit)} G)${free ? ' · gebührenfrei' : ''}` }); logFts();
   if (fee) g.log.push({ t: Date.now(), type: 'aktiengebühr', from: me.id, to: null, cur: 'G', amt: fee, note: `${Math.round(rate * 100)} % Gewinn: ${feeBank} G → Bank, ${fee - feeBank} G → Frei Parken` });
@@ -547,10 +556,10 @@ const actions = {
     const n = (g.los || {})[me.id] || 0; if ((from === 'P' || to === 'P') && n < 3) throw new Err(`Umtauschsperre: Pokerchips erst nach 3 LOS-Gehältern (du hast ${n})`);
     if (acc[from] < amt) throw new Err(`Nicht genug ${from}`); if (acc[to] < 0) throw new Err('Auf einem negativen Konto ist kein Umtausch möglich');
     if (from === 'D' || to === 'D') { const e = dEx(g, me.id); if (e.used + amt > D_LIMIT) throw new Err(`D-Limit pro Runde: noch ${D_LIMIT - e.used} D möglich`); e.used += amt; }
-    let cf = 0, bf = 0; if (from === 'P' && to !== 'P') { cf = Math.round(amt * FEE_CASINO); bf = Math.round(amt * FEE_BANK); }
+    let cf = 0, bf = 0; if (from === 'P' && to !== 'P') { cf = Math.round(amt * FEE_CASINO); bf = Math.round(amt * feeBankOf(g, me.id)); }
     acc[from] -= amt; acc[to] += amt - cf - bf; g.log.push({ t: Date.now(), type: 'umtausch', from: me.id, to: me.id, cur: to, amt: amt - cf - bf, note: `${from} → ${to}${cf + bf ? ` (nach ${cf + bf} Gebühr: ${cf} Casino, ${bf} Bank)` : ''}` });
     if (cf) { const c = casinoOf(g); c.P += cf; c.log.push({ t: Date.now(), type: 'umtauschgebuehr', amt: cf, note: `2 % Umtauschgebühr von ${pname(g, me.id)} (${amt} P → ${to})` }); c.log = c.log.slice(-200); }
-    if (bf) { g.bank.G += bf; g.log.push({ t: Date.now(), type: 'umtauschgebuehr', from: me.id, to: null, cur: to, amt: bf, note: `3 % Bank auf ${amt} P → ${to}` }); }
+    if (bf) { g.bank.G += bf; g.log.push({ t: Date.now(), type: 'umtauschgebuehr', from: me.id, to: null, cur: to, amt: bf, note: `${Math.round(feeBankOf(g, me.id) * 100)} % Bank auf ${amt} P → ${to}` }); }
   },
   // ---- Casino-Konto (nur der Casino-Besitzer sieht und steuert es) ----
   casinoDeposit(g, me, b) {
@@ -589,12 +598,12 @@ const actions = {
   // ---- Kredite ----
   loanRequest(g, me, b) {
     if (g.status !== 'running') throw new Err('Spiel läuft nicht');
-    const amt = Number(b.amount); if (!TIERS[amt]) throw new Err('Ungültige Kreditstufe');
+    const amt = Number(b.amount), extra = LOAN_EXTRA[rankOf(g, me.id)] || []; if (!TIERS[amt] && !extra.includes(amt)) throw new Err(LOAN_EXTRA[3].includes(amt) ? 'Diese Kreditstufe gibt es erst mit einer höheren Karte' : 'Ungültige Kreditstufe');
     const mine = (g.loans ||= []).filter(l => l.pid === me.id && ['requested', 'active'].includes(l.status));
     const lim = hasLaw(g, 'kredit') ? 1 : 2; if (mine.length >= lim) throw new Err(`Maximal ${lim} Kredit${lim > 1 ? 'e' : ''} gleichzeitig`);
     if (mine.some(l => l.status === 'active' && (g.los || {})[me.id] > l.dueLos)) throw new Err('Du hast überfällige Schulden – erst zurückzahlen');
     if (!approverId(g, me.id)) throw new Err('Kein Bankdirektor vorhanden');
-    g.loans.push({ id: rid(3), pid: me.id, principal: amt, repay: TIERS[amt], status: 'requested', t: Date.now() });
+    g.loans.push({ id: rid(3), pid: me.id, principal: amt, repay: TIERS[amt] || Math.round(amt * 1.1), status: 'requested', t: Date.now() });
   },
   loanDecision(g, me, b) {
     const l = (g.loans || []).find(x => x.id === b.loanId && x.status === 'requested'); if (!l) throw new Err('Antrag nicht gefunden');
@@ -602,7 +611,7 @@ const actions = {
     if (!b.approve) { l.status = 'rejected'; return; }
     if (g.bank.G < l.principal) throw new Err('Bankreserve reicht nicht');
     l.status = 'active'; l.dueLos = ((g.los || {})[l.pid] || 0) + 2;
-    l.repay = Math.round(l.principal * (1 + (hasLaw(g, 'nied') ? 0.05 : 0.10))); g.bank.G -= l.principal; g.accounts[l.pid].G += l.principal;
+    l.repay = Math.round(l.principal * (1 + loanRate(g, l.pid))); g.bank.G -= l.principal; g.accounts[l.pid].G += l.principal;
     g.log.push({ t: Date.now(), type: 'kredit_auszahlung', from: null, to: l.pid, cur: 'G', amt: l.principal, by: me.id });
   },
   loanRepay(g, me, b) {
@@ -631,9 +640,10 @@ const actions = {
   loanDeferral(g, me, b) {
     const l = (g.loans || []).find(x => x.id === b.loanId && x.status === 'active'); if (!l) throw new Err('Kredit nicht gefunden');
     if (approverId(g, l.pid) !== me.id) throw new Err('Nur der Bankdirektor darf Aufschub gewähren', 403);
-    if (l.deferred) throw new Err('Für diesen Kredit wurde schon Aufschub gewährt');
-    l.deferred = true; l.dueLos += 1;
-    g.log.push({ t: Date.now(), type: 'zahlungsaufschub', from: null, to: l.pid, cur: 'G', amt: 0, note: '+1 LOS Frist', by: me.id });
+    // erster Aufschub kostenlos, jeder weitere kostet 10 % der Kreditsumme zusätzlich an Zinsen
+    const n = l.defers || (l.deferred ? 1 : 0), extra = n >= 1 ? Math.round(l.principal * DEFER_FEE) : 0;
+    l.deferred = true; l.defers = n + 1; l.repay += extra; l.dueLos = Math.max(l.dueLos, (g.los || {})[l.pid] || 0) + 1;
+    g.log.push({ t: Date.now(), type: 'zahlungsaufschub', from: null, to: l.pid, cur: 'G', amt: extra, note: `+1 LOS Frist (${l.defers}. Aufschub)${extra ? ` · +${extra} G Zinsen, neu ${l.repay} G` : ''}`, by: me.id });
   },
   // ---- Frei-Parken-Kasse ----
   parkingDeposit(g, me, b) { // jeder Spieler darf einzahlen; der Bankdirektor zusätzlich aus der Bankreserve
@@ -806,9 +816,9 @@ const actions = {
   policeFine(g, me, b) { // Strafen bis 200 G darf der Polizeichef selbst verhängen – nur nach Katalog und mit Ermittlungsergebnis (keine Willkür)
     if (me.role !== 'polizeichef') throw new Err('Nur der Polizeichef', 403); if (g.status !== 'running') throw new Err('Spiel läuft nicht');
     const t = g.players.find(p => p.id === b.targetId); if (!t || t.id === me.id) throw new Err('Ungültiges Ziel'); if (!(b.category in CASE_CATS)) throw new Err('Bitte eine Kategorie wählen');
-    const amt = CASE_CATS[b.category]; if (amt > POLICE_MAX) throw new Err(`Strafen über ${POLICE_MAX} G muss das Gericht verhängen – bitte dort einreichen`);
+    let amt = CASE_CATS[b.category]; if (amt > POLICE_MAX) throw new Err(`Strafen über ${POLICE_MAX} G muss das Gericht verhängen – bitte dort einreichen`);
     const sec = ((g.secrets || {})[me.id] || []).find(x => x.id === b.secretId && x.target === t.id); if (!sec) throw new Err('Eine Strafe braucht ein Ermittlungsergebnis zu genau diesem Spieler'); if (sec.fined) throw new Err('Zu diesem Ermittlungsergebnis gibt es schon eine Strafe');
-    const reason = txt(b.reason, 120); if (!reason) throw new Err('Begründung ist Pflicht'); useAbility(g, me, 'fine'); sec.fined = true;
+    const reason = txt(b.reason, 120); if (!reason) throw new Err('Begründung ist Pflicht'); useAbility(g, me, 'fine'); sec.fined = true; amt = blackShield(g, t.id, amt, 'Polizeistrafe');
     g.accounts[t.id].G -= amt; parkOf(g).G += amt; (g.fines ||= []).push({ id: rid(3), by: me.id, target: t.id, cat: b.category, amt, reason, t: Date.now(), secret: sec.text, objected: false });
     g.log.push({ t: Date.now(), type: 'polizeistrafe', from: t.id, to: null, cur: 'G', amt, note: `${b.category} · ${reason}` });
     news(g, `🚔 Polizeistrafe: ${t.name} zahlt ${amt} G (${b.category}) – ${reason}`);
