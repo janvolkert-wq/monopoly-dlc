@@ -259,6 +259,24 @@ function drawerFor(g, targetId) { // Für den Spielleiter selbst zieht der Bankd
 }
 function moodText(g) { const st = stocksOf(g); prepDeck(st); const rest = st.deck.map(i => CARDS[i]).filter(readable); return `Marktstimmung: noch ${rest.length} Karten im Aktienstapel – ${rest.filter(c => c.pct > 0 || c.div).length} positive, ${rest.filter(c => c.pct < 0).length} negative.`; }
 function nextCardText(g) { const c = prepDeck(stocksOf(g)); return `Die nächste Aktien-Ereigniskarte ist „${c.t}“: ${describe(c)}.`; }
+// ---- Verdeckte Koffer im Schwarzmarkt: 2 pro Runde (Runde = LOS des Spielleiters), Inhalt erst nach dem Kauf sichtbar ----
+const KOFFER = [['geld', 30], ['leer', 20], ['joker', 13], ['kredit', 13], ['papiere', 12], ['steuer', 12]], KOFFER_HINTS = ['verschlossen und schwer', 'aus dunkler Quelle', 'diskret verpackt', 'ohne Absender', 'mit Siegel', 'frisch eingetroffen'], SECRET_LOAN = 2000, SECRET_LOAN_RATE = 0.20;
+function kofferRefill(g) {
+  const m = (g.market ||= { closed: false, offers: [] }); m.offers.forEach(o => { if (o.koffer && o.status === 'offen') o.status = 'verschwunden'; });
+  for (let i = 0; i < 2; i++) { let x = Math.random() * 100, kind = 'leer'; for (const [k, w] of KOFFER) { if (x < w) { kind = k; break; } x -= w; }
+    m.offers.push({ id: rid(3), seller: null, title: `🧳 Verdeckter Koffer – ${pickOne(KOFFER_HINTS)}`, price: 300 + 50 * crypto.randomInt(11), koffer: kind, status: 'offen', t: Date.now() }); }
+}
+function kofferOpen(g, me, o, price) { // Wirkung des gekauften Koffers; Rückgabe = Text für den Käufer
+  if (o.koffer === 'leer') return 'Leere Kiste. Pech gehabt.';
+  if (o.koffer === 'geld') { const a = Math.round(price * rr(0, 1.8) / 10) * 10; if (a) { g.accounts[me.id].G += a; (g.mkt ||= { G: 0 }).G -= a; g.log.push({ t: Date.now(), type: 'schwarzmarkt', from: null, to: me.id, cur: 'G', amt: a, note: '', privNote: 'Geldkoffer' }); } return a ? `Geldkoffer: ${a} G!` : 'Geldkoffer – aber nur Zeitungspapier drin. 0 G.'; }
+  if (o.koffer === 'papiere') { (g.papers ||= {})[me.id] = true; return 'Gefälschte Papiere: Die nächste Polizeistrafe gegen dich platzt automatisch.'; }
+  if (o.koffer === 'steuer') { (g.taxFree ||= {})[me.id] = true; return 'Steuerschlupfloch: Dein nächster Aktienverkauf mit Gewinn ist steuerfrei.'; }
+  if (o.koffer === 'joker') { (g.joker ||= {})[me.id] = true; return 'Gerichts-Joker: Bei deiner nächsten Jury-Abstimmung zählt deine Stimme doppelt (wird automatisch eingesetzt).'; }
+  if (o.koffer === 'kredit') { const due = ((g.los || {})[me.id] || 0) + 2, repay = Math.round(SECRET_LOAN * (1 + SECRET_LOAN_RATE)); (g.loans ||= []).push({ id: rid(3), pid: me.id, principal: SECRET_LOAN, repay, status: 'active', dueLos: due, secret: true, t: Date.now() });
+    g.accounts[me.id].G += SECRET_LOAN; (g.mkt ||= { G: 0 }).G -= SECRET_LOAN; g.log.push({ t: Date.now(), type: 'schwarzmarkt', from: null, to: me.id, cur: 'G', amt: SECRET_LOAN, note: '', privNote: 'Geheimer Kredit' });
+    return `Geheimer Kredit: ${SECRET_LOAN} G sofort auf dein Konto, ohne Bankdirektor. Zurück: ${repay} G, fällig nach 2 LOS (Bank-Reiter, Kredite).`; }
+  return '';
+}
 function offerSecret(g, id) { // Inhalt der Schwarzmarkt-Angebote: Informationen werden echt erzeugt, Dienste sind Gutscheine, die am Tisch eingelöst werden
   if (id === 's1') return moodText(g); if (id === 's4') return `${moodText(g)} ${nextCardText(g)}`; if (id === 's7') return nextCardText(g); if (id === 's25') return `${nextCardText(g)} ${moodText(g)}`;
   const c = DECKS.sonder.find(x => x.id === id); return c ? `Gutschein „${c.t}“: ${c.d} Der Spielleiter löst ihn am Tisch ein.` : 'Keine Information.';
@@ -364,9 +382,9 @@ function view(g, pid) {
     account: g.status === 'running' && me ? g.accounts[pid] : null, // Konten nur für den Besitzer sichtbar
     pending: g.status === 'running' ? (g.pending || []).filter(r => r.pid === pid || approverId(g, r.pid) === pid).map(r => ({ id: r.id, pid: r.pid, canApprove: approverId(g, r.pid) === pid })) : [],
     los: (g.los || {})[pid] || 0,
-    loans: (g.loans || []).filter(l => l.pid === pid || approverId(g, l.pid) === pid).map(l => ({ id: l.id, pid: l.pid, principal: l.principal, repay: l.repay, status: l.status, canDecide: l.status === 'requested' && approverId(g, l.pid) === pid, deferred: !!l.deferred, defers: l.defers || (l.deferred ? 1 : 0), deferFee: Math.round(l.principal * DEFER_FEE), canDefer: l.status === 'active' && approverId(g, l.pid) === pid, dueIn: l.status === 'active' ? l.dueLos - ((g.los || {})[l.pid] || 0) : null })),
+    loans: (g.loans || []).filter(l => l.pid === pid || (!l.secret && approverId(g, l.pid) === pid)).map(l => ({ id: l.id, pid: l.pid, principal: l.principal, repay: l.repay, status: l.status, canDecide: l.status === 'requested' && approverId(g, l.pid) === pid, deferred: !!l.deferred, defers: l.defers || (l.deferred ? 1 : 0), deferFee: Math.round(l.principal * DEFER_FEE), canDefer: l.status === 'active' && !l.secret && approverId(g, l.pid) === pid, secret: !!l.secret, dueIn: l.status === 'active' ? l.dueLos - ((g.los || {})[l.pid] || 0) : null })),
     stocks: g.status === 'running' ? (() => { const st = stocksOf(g); return { last: st.last, seq: st.seq || 0, tax: pid ? sellRate(g, pid) || SELL_FEE : SELL_FEE, hist: st.hist.slice(-150).map(h => ({ p: COMPANIES.map(c => h.p[c[0]]), e: h.e })), companies: COMPANIES.map(([id, name, sector]) => ({ id, name, sector, base: st.base[id], price: st.prices[id], prev: st.prev[id], held: heldOf(g, pid, id), avg: heldOf(g, pid, id) ? Math.round((((g.cost || {})[pid] || {})[id] ?? heldOf(g, pid, id) * st.base[id]) / heldOf(g, pid, id)) : 0 })) }; })() : null,
-    rnd: rnd(g, pid), used: usedMap(g, pid), freeArmed: !!(g.freeSell || {})[pid], secrets: (g.secrets || {})[pid] || [], news: (g.news || []).slice(-15).reverse(),
+    rnd: rnd(g, pid), used: usedMap(g, pid), freeArmed: !!(g.freeSell || {})[pid], taxFree: !!(g.taxFree || {})[pid], secrets: (g.secrets || {})[pid] || [], news: (g.news || []).slice(-15).reverse(),
     laws: g.status === 'running' ? { library: LAWS, active: activeLaws(g), vote: g.vote ? { id: g.vote.id, lawId: g.vote.lawId, name: g.vote.lawId === 'fund' ? 'Förderprogramm' : LAWS.find(x => x.id === g.vote.lawId).name, desc: g.vote.lawId === 'fund' ? `Jeder Spieler erhält ${FUND_AMOUNT} G von der Bank.` : LAWS.find(x => x.id === g.vote.lawId).desc, voted: Object.keys(g.vote.votes).length, total: g.players.length, need: Math.floor(g.players.length / 2) + 1, mine: g.vote.votes[pid] } : null } : null,
     casino: g.status === 'running' && me && me.role === 'casino' ? { P: casinoOf(g).P, log: casinoOf(g).log.slice(-60).reverse(), limit: CASINO_LIMIT, big: CASINO_BIG } : null,
     slot: g.status === 'running' ? { on: g.players.some(p => p.role === 'casino'), owner: me?.role === 'casino', stake: SLOT_STAKE, fruits: [...SLOT_FRUITS, SLOT_SPECIAL], last: (g.spins || {})[pid] || null } : null,
@@ -459,10 +477,10 @@ function trade(g, me, b, buy) { // Investor-„Gebührenfrei“ wird nur verbrau
     g.log.push({ t: Date.now(), type: 'aktienkauf', from: me.id, to: null, cur: 'G', amt: total, note: `${q} × ${co[1]} à ${price} G` }); logFts();
     const inv = lawRec(g, 'invest'); if (inv && !inv.paid[me.id]) { inv.paid[me.id] = true; bankMove(g, me.id, 'G', INVEST_BONUS, 'gesetz', 'Investitionsförderung'); }
     if (hasLaw(g, 'aufsicht')) news(g, `📋 Börsenaufsicht: ${me.name} kauft ${q} × ${co[1]} à ${price} G`); return; }
-  const held = h[id] || 0; if (held < q) throw new Err('So viele Aktien besitzt du nicht'); if (free && (total > Math.round(cb[id] * q / held) || hasLaw(g, 'fts'))) delete g.freeSell[me.id];
-  const basis = Math.round(cb[id] * q / held), profit = total - basis, rate = free ? 0 : sellRate(g, me.id), fee = profit > 0 ? Math.round(profit * rate) : 0, feeBank = Math.round(fee / 3); // Gewinnsteuer 30 %: ein Drittel (10 % des Gewinns) an die Bank, zwei Drittel (20 %) an Frei Parken
+  const held = h[id] || 0; if (held < q) throw new Err('So viele Aktien besitzt du nicht'); const loop = !free && (g.taxFree || {})[me.id] && total > Math.round(cb[id] * q / held); if (loop) delete g.taxFree[me.id]; if (free && (total > Math.round(cb[id] * q / held) || hasLaw(g, 'fts'))) delete g.freeSell[me.id]; // loop = Steuerschlupfloch aus dem Schwarzmarkt
+  const basis = Math.round(cb[id] * q / held), profit = total - basis, rate = free || loop ? 0 : sellRate(g, me.id), fee = profit > 0 ? Math.round(profit * rate) : 0, feeBank = Math.round(fee / 3); // Gewinnsteuer 30 %: ein Drittel (10 % des Gewinns) an die Bank, zwei Drittel (20 %) an Frei Parken
   h[id] -= q; cb[id] = h[id] ? cb[id] - basis : 0; acc.G += total - fee - fts; (g.mkt ||= { G: 0 }).G -= total; g.bank.G += fts + feeBank; parkOf(g).G += fee - feeBank; // Verstecktes Marktkonto (g.mkt): nimmt Käufe auf, zahlt Verkäufe voll aus (darf ins Minus) – die Bankreserve bleibt unberührt, nur die Transaktionssteuer geht an die Bank
-  g.log.push({ t: Date.now(), type: 'aktienverkauf', from: null, to: me.id, cur: 'G', amt: total - fee, note: `${q} × ${co[1]} à ${price} G (${profit >= 0 ? 'Gewinn' : 'Verlust'} ${Math.abs(profit)} G)${free ? ' · gebührenfrei' : ''}` }); logFts();
+  g.log.push({ t: Date.now(), type: 'aktienverkauf', from: null, to: me.id, cur: 'G', amt: total - fee, note: `${q} × ${co[1]} à ${price} G (${profit >= 0 ? 'Gewinn' : 'Verlust'} ${Math.abs(profit)} G)${free ? ' · gebührenfrei' : loop ? ' · steuerfrei (Schlupfloch)' : ''}` }); logFts();
   if (fee) g.log.push({ t: Date.now(), type: 'aktiengebühr', from: me.id, to: null, cur: 'G', amt: fee, note: `${Math.round(rate * 100)} % Gewinn: ${feeBank} G → Bank, ${fee - feeBank} G → Frei Parken` });
   if (hasLaw(g, 'aufsicht')) news(g, `📋 Börsenaufsicht: ${me.name} verkauft ${q} × ${co[1]} à ${price} G`);
 }
@@ -513,7 +531,7 @@ const actions = {
     const miss = g.players.filter(p => !p.role); if (miss.length) throw new Err('Ohne Rolle: ' + miss.map(p => p.name).join(', '));
     const needR = ['bankdirektor', 'polizeichef'].filter(r => !g.players.some(p => p.role === r)); if (needR.length) throw new Err('Pflichtrolle fehlt: ' + needR.map(r => ROLES[r][0]).join(' und '));
     g.status = 'running'; g.round = 1; g.startedAt = Date.now(); g.bank = { G: BANK_G }; g.accounts = {}; g.log = [];
-    g.pending = []; g.casino = null; casinoOf(g);
+    g.pending = []; g.casino = null; casinoOf(g); kofferRefill(g);
     for (const p of g.players) { g.accounts[p.id] = { ...START }; g.log.push({ t: Date.now(), type: 'startkapital', from: null, to: p.id, cur: 'G', amt: START.G, note: `+ ${START.D} D, ${START.P} P` }); }
   },
   // ---- Phase 2: Konten & Bank ----
@@ -531,6 +549,7 @@ const actions = {
     g.bank.G -= sal; g.accounts[r.pid].G += sal; g.accounts[r.pid].D += pay.D; g.accounts[r.pid].P += pay.P; (g.los ||= {})[r.pid] = (g.los[r.pid] || 0) + 1;
     if (pay.D) g.log.push({ t: Date.now(), type: 'gehalt', from: null, to: r.pid, cur: 'D', amt: pay.D, note: 'Karriere-Bonus', by: me.id }); if (pay.P) g.log.push({ t: Date.now(), type: 'gehalt', from: null, to: r.pid, cur: 'P', amt: pay.P, note: 'Karriere-Bonus', by: me.id });
     if (roleOf(g, r.pid) === 'makler') estTick(g, r.pid);
+    if (r.pid === g.hostId) kofferRefill(g); // neue Runde: 2 neue verdeckte Koffer
     const ent = lawRec(g, 'entlast'); if (ent && !ent.paid[r.pid]) { ent.paid[r.pid] = true; bankMove(g, r.pid, 'G', 50, 'gesetz', 'Steuerentlastung'); }
     for (const l of g.loans || []) if (l.pid === r.pid && l.status === 'active' && g.los[r.pid] > l.dueLos && !l.fee) { // Verzug: 50 G (VORSCHLAG), einmal pro Kredit
       l.fee = true; g.accounts[r.pid].G -= LATE_FEE; g.bank.G += LATE_FEE; g.log.push({ t: Date.now(), type: 'verzugsgebühr', from: r.pid, to: null, cur: 'G', amt: LATE_FEE, note: 'Kredit überfällig' });
@@ -617,7 +636,7 @@ const actions = {
   loanRepay(g, me, b) {
     const l = (g.loans || []).find(x => x.id === b.loanId && x.pid === me.id && x.status === 'active'); if (!l) throw new Err('Kredit nicht gefunden');
     if (g.accounts[me.id].G < l.repay) throw new Err('Nicht genug G für die Rückzahlung');
-    g.accounts[me.id].G -= l.repay; g.bank.G += l.repay; l.status = 'repaid';
+    g.accounts[me.id].G -= l.repay; if (l.secret) (g.mkt ||= { G: 0 }).G += l.repay; else g.bank.G += l.repay; l.status = 'repaid';
     g.log.push({ t: Date.now(), type: 'kredit_rückzahlung', from: me.id, to: null, cur: 'G', amt: l.repay });
   },
   // ---- Aktienmarkt ----
@@ -798,8 +817,8 @@ const actions = {
   },
   courtVote(g, me, b) { // gewichtete Abstimmung: Geschworene 1, Spielleitung und Anwälte je 1,5 (ein Anwalt „erkauft“ sich also Gewicht)
     const c = (g.cases || []).find(x => x.id === b.caseId && x.status === 'jury' && voterList(x).some(v => v.pid === me.id)); if (!c) throw new Err('Du stimmst in diesem Fall nicht mit ab', 403);
-    if (c.votes[me.id]) throw new Err('Du hast schon abgestimmt'); if (!validVerdict(c, b.verdict)) throw new Err('Ungültiges Urteil'); c.votes[me.id] = b.verdict;
-    const vs = voterList(c); if (!vs.every(v => c.votes[v.pid])) return; const tally = {}; vs.forEach(v => tally[c.votes[v.pid]] = (tally[c.votes[v.pid]] || 0) + v.w);
+    if (c.votes[me.id]) throw new Err('Du hast schon abgestimmt'); if (!validVerdict(c, b.verdict)) throw new Err('Ungültiges Urteil'); c.votes[me.id] = b.verdict; if ((g.joker || {})[me.id]) { delete g.joker[me.id]; (c.jokers ||= {})[me.id] = true; news(g, `🃏 Ein Gerichts-Joker wurde eingesetzt – eine Stimme zählt doppelt.`); }
+    const vs = voterList(c); if (!vs.every(v => c.votes[v.pid])) return; const tally = {}; vs.forEach(v => tally[c.votes[v.pid]] = (tally[c.votes[v.pid]] || 0) + v.w * ((c.jokers || {})[v.pid] ? 2 : 1));
     const top = Object.entries(tally).sort((a, b2) => b2[1] - a[1]); if (top.length === 1 || top[0][1] > top[1][1]) return execVerdict(g, c, top[0][0]);
     if (c.pool.length) { const j = c.pool.shift(); c.jurors.push(j); vs.push({ pid: j, w: 1, kind: 'Geschworener' }); return; } c.status = 'entscheidung'; // Gleichstand ohne weitere Geschworene → Spielleitung entscheidet
   },
@@ -818,7 +837,7 @@ const actions = {
     const t = g.players.find(p => p.id === b.targetId); if (!t || t.id === me.id) throw new Err('Ungültiges Ziel'); if (!(b.category in CASE_CATS)) throw new Err('Bitte eine Kategorie wählen');
     let amt = CASE_CATS[b.category]; if (amt > POLICE_MAX) throw new Err(`Strafen über ${POLICE_MAX} G muss das Gericht verhängen – bitte dort einreichen`);
     const sec = ((g.secrets || {})[me.id] || []).find(x => x.id === b.secretId && x.target === t.id); if (!sec) throw new Err('Eine Strafe braucht ein Ermittlungsergebnis zu genau diesem Spieler'); if (sec.fined) throw new Err('Zu diesem Ermittlungsergebnis gibt es schon eine Strafe');
-    const reason = txt(b.reason, 120); if (!reason) throw new Err('Begründung ist Pflicht'); useAbility(g, me, 'fine'); sec.fined = true; amt = blackShield(g, t.id, amt, 'Polizeistrafe');
+    const reason = txt(b.reason, 120); if (!reason) throw new Err('Begründung ist Pflicht'); useAbility(g, me, 'fine'); sec.fined = true; if ((g.papers || {})[t.id]) { delete g.papers[t.id]; news(g, `🚔 Die Polizeistrafe gegen ${t.name} ist geplatzt – die Papiere waren scheinbar in Ordnung.`); return; } amt = blackShield(g, t.id, amt, 'Polizeistrafe');
     g.accounts[t.id].G -= amt; parkOf(g).G += amt; (g.fines ||= []).push({ id: rid(3), by: me.id, target: t.id, cat: b.category, amt, reason, t: Date.now(), secret: sec.text, objected: false });
     g.log.push({ t: Date.now(), type: 'polizeistrafe', from: t.id, to: null, cur: 'G', amt, note: `${b.category} · ${reason}` });
     news(g, `🚔 Polizeistrafe: ${t.name} zahlt ${amt} G (${b.category}) – ${reason}`);
@@ -863,7 +882,7 @@ const actions = {
   bmBuy(g, me, b) {
     const m = (g.market ||= { closed: false, offers: [] }), o = m.offers.find(x => x.id === b.offerId && x.status === 'offen'); if (!o) throw new Err('Angebot nicht gefunden'); if (m.closed) throw new Err('Der Schwarzmarkt ist geschlossen');
     if (o.seller === me.id) throw new Err('Das ist dein eigenes Angebot');
-    const price = m.boom ? Math.round(o.price * 0.75) : o.price; if (g.accounts[me.id].D < price) throw new Err('Nicht genug D'); g.accounts[me.id].D -= price; if (o.seller) g.accounts[o.seller].D += price; o.status = 'verkauft'; o.buyer = me.id; addSecret(g, me.id, `Schwarzmarkt „${o.title}“ (von ${o.seller ? pname(g, o.seller) : 'Schwarzmarkt'}): ${o.secret || offerSecret(g, o.card)}`);
+    const price = m.boom ? Math.round(o.price * 0.75) : o.price; if (g.accounts[me.id].D < price) throw new Err('Nicht genug D'); g.accounts[me.id].D -= price; if (o.seller) g.accounts[o.seller].D += price; o.status = 'verkauft'; o.buyer = me.id; addSecret(g, me.id, `Schwarzmarkt „${o.title}“ (von ${o.seller ? pname(g, o.seller) : 'Schwarzmarkt'}): ${o.koffer ? kofferOpen(g, me, o, price) : o.secret || offerSecret(g, o.card)}`);
     g.log.push({ t: Date.now(), type: 'schwarzmarkt', from: me.id, to: o.seller, cur: 'D', amt: price, note: '', privNote: o.title });
   },
   bmWithdraw(g, me, b) { const o = ((g.market || {}).offers || []).find(x => x.id === b.offerId && x.status === 'offen' && x.seller === me.id); if (!o) throw new Err('Angebot nicht gefunden'); o.status = 'zurückgezogen'; },
