@@ -298,6 +298,48 @@ main>h1{font-size:1.08rem;margin:10px 0 14px;padding-bottom:12px;position:relati
 .pcard.pcard.t-black{box-shadow:0 18px 40px -14px rgba(0,0,0,.85),0 0 0 1px rgba(224,187,106,.45) inset,0 0 0 7px rgba(0,0,0,.25) inset,0 0 0 8px rgba(224,187,106,.18) inset}
 .sp-card .pcard.pcard.t-gold,.sp-card .pcard.pcard.t-platin,.sp-card .pcard.pcard.t-black{padding:16px 22px 14px}.sp-card .pcard.pcard .pc-tier{font-family:inherit;font-weight:800;font-size:clamp(.5rem,2.3vw,.6rem);letter-spacing:.14em;padding:4px 9px;flex:0 0 auto}.sp-card .pcard.pcard .pc-brand{text-align:left;min-width:0;font-size:clamp(.56rem,2.7vw,.72rem);letter-spacing:.1em}
 .pcard.pcard .pc-bal.neg{background:none;color:#c8102e;-webkit-text-fill-color:#c8102e;text-shadow:none}
+/* ---- Pferderennen ---- */
+.racecard .rlist{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.rrow{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);cursor:pointer;transition:background .2s,border-color .2s,transform .15s}
+.rrow:active{transform:scale(.98)}.rrow.sel{background:rgba(240,210,131,.14);border-color:#e8c878}.rrow.mine{border-color:#35d391;background:rgba(53,211,145,.12)}
+.rrow b{flex:1}.rodds{font-weight:800;font-variant-numeric:tabular-nums;color:#f0d283;font-size:1.05rem}.rodds::before{content:"×";opacity:.6;margin-right:2px;font-size:.85em}
+.rsilk{width:24px;height:24px;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:.8rem;color:#fff;text-shadow:0 1px 1px rgba(0,0,0,.6);box-shadow:inset 0 0 0 1px rgba(0,0,0,.25);flex:0 0 auto}
+.ramt{font-family:'WW Playfair',serif;font-size:2rem;text-align:center;margin-top:12px;color:#f0d283;font-variant-numeric:lining-nums tabular-nums}
+.rrange{-webkit-appearance:none;appearance:none;width:100%;height:10px;border-radius:99px;margin:10px 0 4px;background:linear-gradient(90deg,#e8c878 0 var(--fill,0%),rgba(255,255,255,.12) var(--fill,0%));outline:none;padding:0;border:0}
+.rrange::-webkit-slider-thumb{-webkit-appearance:none;width:30px;height:30px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff6d6,#e8c878 45%,#a8782a);box-shadow:0 3px 10px rgba(0,0,0,.5),0 0 0 3px rgba(232,200,120,.25)}
+.rrange::-moz-range-thumb{width:30px;height:30px;border-radius:50%;border:0;background:radial-gradient(circle at 35% 30%,#fff6d6,#e8c878 45%,#a8782a)}
+.rwin{text-align:center;margin:10px 0 6px;color:var(--mu)}.rbet{margin-top:10px;padding:10px 12px;border-radius:12px;background:rgba(53,211,145,.12);border:1px solid rgba(53,211,145,.4)}
+#modal .box.racemodal{padding:12px;box-sizing:border-box;max-width:560px;width:100%;background:linear-gradient(180deg,#0f1a12,#08110b);border:1px solid rgba(232,200,120,.35)}
+.racebox{display:flex;flex-direction:column;gap:8px}
+.rhead{display:flex;align-items:center;justify-content:space-between;gap:8px}.rhead b{font-family:'WW Cinzel',serif;color:#f0d283;letter-spacing:.1em;font-size:.85rem;white-space:nowrap}
+.rboard{display:flex;gap:3px;flex:0 0 auto}.rchip{width:20px;height:20px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:.75rem;transition:transform .3s}
+.rtalk{min-height:1.4em;text-align:center;font-weight:700;color:#fff}.rtalk.pop{animation:rtalk .45s ease}@keyframes rtalk{0%{transform:scale(.85);opacity:.3}60%{transform:scale(1.06)}100%{transform:none;opacity:1}}
+.rtrack{position:relative;border-radius:14px;overflow:hidden;padding:26px 0 6px;background:linear-gradient(180deg,#2c6b33,#1f5427)}
+.rstand{position:absolute;left:0;right:0;top:0;height:22px;background:repeating-linear-gradient(90deg,rgba(255,255,255,.16) 0 3px,transparent 3px 7px),linear-gradient(180deg,#3a2a1a,#241a10);border-bottom:2px solid #f3f3f3}
+.rtrack.run .rstand{animation:rstand .5s steps(2) infinite}@keyframes rstand{50%{background-position:3px 0,0 0}}
+.rlane{position:relative;height:46px;border-bottom:1px dashed rgba(255,255,255,.22);background:repeating-linear-gradient(90deg,rgba(255,255,255,.035) 0 40px,transparent 40px 80px)}
+.rlane:nth-child(odd){background-color:rgba(0,0,0,.06)}
+.rln{position:absolute;left:4px;top:50%;transform:translateY(-50%);font-size:.65rem;color:rgba(255,255,255,.45);font-weight:800}
+.rhorse{position:absolute;bottom:2px;left:0;width:15%;will-change:left}
+.rhorse .hz{width:100%;display:block;overflow:visible;filter:drop-shadow(0 3px 2px rgba(0,0,0,.45))}
+.rtrack.run .rhorse:not(.fin) .hb{animation:rbob .32s ease-in-out infinite}
+.rtrack.run .rhorse:not(.fin) .lg{transform-box:fill-box;transform-origin:50% 0}
+.rtrack.run .rhorse:not(.fin) .l1,.rtrack.run .rhorse:not(.fin) .l3{animation:rleg .32s ease-in-out infinite}
+.rtrack.run .rhorse:not(.fin) .l2,.rtrack.run .rhorse:not(.fin) .l4{animation:rleg .32s ease-in-out infinite reverse}
+.rtrack.run .rhorse:not(.fin) .tl{transform-box:fill-box;transform-origin:100% 0;animation:rtail .32s ease-in-out infinite}
+@keyframes rbob{50%{transform:translateY(-2.5px) rotate(-2deg)}}@keyframes rleg{0%{transform:rotate(-32deg)}50%{transform:rotate(30deg)}100%{transform:rotate(-32deg)}}@keyframes rtail{50%{transform:rotate(-18deg)}}
+.rhorse .dust{position:absolute;left:-4px;bottom:2px;width:14px;height:7px;border-radius:50%;background:rgba(214,190,150,.0)}
+.rtrack.run .rhorse:not(.fin) .dust{animation:rdust .32s linear infinite}@keyframes rdust{0%{background:rgba(214,190,150,.45);transform:translate(4px,0) scale(.3)}100%{background:rgba(214,190,150,0);transform:translate(-16px,-6px) scale(1.4)}}
+.rfinish{position:absolute;top:22px;bottom:0;right:5%;width:8px;background:repeating-conic-gradient(#fff 0 25%,#111 0 50%) 0 0/8px 8px;box-shadow:0 0 12px rgba(255,255,255,.5)}
+.rgates{position:absolute;top:22px;bottom:0;left:0;width:16%;background:repeating-linear-gradient(180deg,rgba(200,200,210,.85) 0 4px,transparent 4px 46px),linear-gradient(90deg,rgba(60,60,70,.55),rgba(60,60,70,.15));border-right:3px solid #c9ccd6;transition:transform .5s ease-in,opacity .5s}
+.rgates.open{transform:translateY(-110%);opacity:0}
+.rcount{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:'WW Cinzel',serif;font-size:3.4rem;color:#fff;text-shadow:0 4px 18px rgba(0,0,0,.8);opacity:0;pointer-events:none}
+.rcount.on{animation:rcount .9s ease-out forwards}.rcount.go{color:#f0d283}@keyframes rcount{0%{opacity:0;transform:scale(1.8)}25%{opacity:1;transform:scale(1)}80%{opacity:1}100%{opacity:0;transform:scale(.9)}}
+.rflash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}.rflash.on{animation:rflash .6s ease-out}@keyframes rflash{0%{opacity:.85}100%{opacity:0}}
+.rres:empty{display:none}.rres{display:flex;flex-direction:column;gap:10px;animation:rtalk .5s ease}
+.rpods{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}.rpod{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 6px;border-radius:12px;background:rgba(255,255,255,.06);text-align:center}
+.rpod.p1{background:linear-gradient(180deg,rgba(240,210,131,.3),rgba(240,210,131,.08));border:1px solid #e8c878}.rpod small{color:var(--mu)}
+.rmine{text-align:center;font-weight:800;font-size:1.15rem;padding:10px;border-radius:12px}.rmine.won{color:#35d391;background:rgba(53,211,145,.12)}.rmine.lost{color:#ff8a95;background:rgba(255,93,110,.1)}
 </style>
 </head>
 <body>
@@ -551,6 +593,93 @@ function sPharaoh() { // Großer Gewinn: ägyptische Fanfare über der Gewinnfol
   sNoise(1.44, .8, .06, 7000, 1);
 }
 function pullLever(lv) { sLever(); lv.classList.remove('pull'); void lv.offsetWidth; lv.classList.add('pull'); }
+// ---- Pferderennen (Casino): Wetten mit Schieberegler, synchrones Rennen auf allen Handys, eigene Sounds ----
+const RACE_COAT = ['#6b3e1f', '#3b2415', '#8a5a2b', '#1f1a17', '#a0683a', '#5a3a22'];
+function horseSvg(i, silk) {
+  const coat = RACE_COAT[i % 6];
+  return `<svg viewBox="0 0 64 44" class="hz"><g class="hb"><path d="M14 18c-5 1-9 5-11 10 3-2 6-4 10-5z" fill="${coat}" class="tl"/>` +
+    `<g class="lg l1"><path d="M18 24l-2 9 1 4" stroke="${coat}" stroke-width="3" fill="none" stroke-linecap="round"/></g><g class="lg l2"><path d="M22 24l1 9-1 4" stroke="${coat}" stroke-width="3" fill="none" stroke-linecap="round"/></g>` +
+    `<g class="lg l3"><path d="M41 24l1 9 2 4" stroke="${coat}" stroke-width="3" fill="none" stroke-linecap="round"/></g><g class="lg l4"><path d="M44 23l-1 10 1 4" stroke="${coat}" stroke-width="3" fill="none" stroke-linecap="round"/></g>` +
+    `<ellipse cx="30" cy="20" rx="17" ry="7.5" fill="${coat}"/><path d="M40 16l9-10 6 2-1 4-8 9z" fill="${coat}"/><ellipse cx="55" cy="10" rx="6.5" ry="3.3" transform="rotate(28 55 10)" fill="${coat}"/>` +
+    `<path d="M50 5l1-4 2 4z" fill="${coat}"/><path d="M42 12l6-7" stroke="#1a1008" stroke-width="2" opacity=".55"/><circle cx="56" cy="8" r=".9" fill="#000"/>` +
+    `<rect x="24" y="15" width="11" height="8" rx="1.5" fill="${silk}" stroke="rgba(0,0,0,.35)" stroke-width=".6"/><text x="29.5" y="21.6" font-size="6" font-weight="800" text-anchor="middle" fill="${silk === '#f2f2f2' || silk === '#f0b429' ? '#111' : '#fff'}" font-family="system-ui">${i + 1}</text>` +
+    `<path d="M30 13c-1-4 1-7 5-8l3 6z" fill="${silk}" stroke="rgba(0,0,0,.3)" stroke-width=".6"/><path d="M36 9l5 4" stroke="${silk}" stroke-width="2.4" stroke-linecap="round"/><circle cx="36" cy="3.6" r="2.7" fill="#f1c9a4"/><path d="M33.3 3.4a2.8 2.8 0 0 1 5.4 0z" fill="${silk}"/>` +
+    `</g></svg>`;
+}
+function sGallop(vol) { [0, .07, .14].forEach((t, k) => sNoise(t, .045, vol * (k === 2 ? 1.25 : .9), 160 + k * 40, 2.5)); }
+function sCrowd(d, vol) { sNoise(0, d, vol, 900, .6); sNoise(0, d, vol * .7, 1500, .8); }
+function sRaceFanfare() { [[392, 0], [523, .16], [659, .32], [784, .48], [659, .7], [784, .86]].forEach(([f, t], i) => { beep(f, t, i === 5 ? .7 : .2, 'triangle', .12); beep(f * 2, t, i === 5 ? .5 : .14, 'sine', .04); }); }
+function sRaceWin() { [523, 659, 784, 1047].forEach((f, i) => { beep(f, i * .12, .9, 'triangle', .1); beep(f / 2, i * .12, .9, 'sine', .05); }); sCrowd(2.6, .16); }
+function raceSelRow(st, R, i, h) {
+  const sel = S.raceSel === i, canBet = !R.my && !st.slot.owner && R.status === 'open';
+  return el('div', { class: 'rrow' + (sel ? ' sel' : '') + (R.my && R.my.h === i ? ' mine' : ''), onclick: canBet ? () => { S.raceSel = i; render(); } : null },
+    el('span', { class: 'rsilk', style: `background:${h.c}` }, String(i + 1)), el('b', {}, h.n), el('span', { class: 'rodds' }, String(h.odds).replace('.', ',')));
+}
+function raceCard(a, st) {
+  const R = st.race, own = st.slot.owner, c = el('div', { class: 'card racecard' }, el('h2', {}, '🏇 Pferderennen'));
+  if (!R || R.status === 'done') {
+    c.append(el('div', { class: 'mu' }, own ? 'Öffne ein Rennen: 6 Pferde, jedes mit eigener Quote. Die Mitspieler setzen 10 bis 5.000 P, du startest, wenn alle gewettet haben. Der Sieger wird erst beim Start nach den echten Chancen ausgelost.' : 'Gerade ist kein Rennen offen. Der Casino-Besitzer öffnet die Rennen.'));
+    if (R && R.done && R.script) { const w = R.horses[R.script.order[0]]; c.append(el('div', { class: 'mu', style: 'margin-top:6px' }, `Letztes Rennen: ${w.n} gewann (Quote ${String(w.odds).replace('.', ',')})${R.my ? R.paid ? ` · du hast ${fmt(R.paid)} P gewonnen` : ' · deine Wette ging leer aus' : ''}`), el('button', { class: 'sec w', onclick: () => showRace(S.st.race, true) }, '▶ Rennen nochmal ansehen')); }
+    if (own) c.append(el('button', { class: 'w', onclick: () => { if (S.raceLock) return; S.raceLock = 1; act('raceOpen').finally(() => { S.raceLock = 0; }); } }, '🏁 Neues Rennen öffnen'));
+    return a.append(c);
+  }
+  if (R.status === 'running') { c.append(el('div', { class: 'mu' }, 'Das Rennen läuft!'), el('button', { class: 'w', onclick: () => showRace(S.st.race, true) }, '▶ Rennen ansehen')); return a.append(c); }
+  c.append(el('div', { class: 'mu' }, `Wetten offen · ${R.count} ${R.count === 1 ? 'Wette' : 'Wetten'} · Pott ${fmt(R.pot)} P`));
+  const list = el('div', { class: 'rlist' }, R.horses.map((h, i) => raceSelRow(st, R, i, h))); c.append(list);
+  if (own) {
+    if (R.bets && R.bets.length) c.append(el('div', { class: 'mu', style: 'margin-top:8px' }, R.bets.map(b => `${b.name}: ${fmt(b.amt)} P auf ${R.horses[b.h].n}`).join(' · ')));
+    c.append(el('button', { class: 'w', disabled: !R.count, onclick: e => { if (S.raceLock || !confirm('Rennen jetzt starten? Danach sind keine Wetten mehr möglich.')) return; S.raceLock = 1; e.target.disabled = true; sReady(); act('raceStart').finally(() => { S.raceLock = 0; }); } }, R.count ? '🏁 Rennen starten' : 'Warte auf die erste Wette'));
+  } else if (R.my) {
+    const h = R.horses[R.my.h]; c.append(el('div', { class: 'rbet' }, `Deine Wette: ${fmt(R.my.amt)} P auf `, el('b', {}, h.n), ` · möglicher Gewinn ${fmt(Math.round(R.my.amt * h.odds))} P`));
+  } else {
+    const P = st.account.P, max = Math.max(R.min, Math.min(R.max, Math.floor(P / 10) * 10)); S.raceAmt = Math.max(R.min, Math.min(max, S.raceAmt || 100));
+    const sel = S.raceSel != null ? R.horses[S.raceSel] : null, out = el('div', { class: 'rwin' }, sel ? `${fmt(S.raceAmt)} P auf ${sel.n} → bis zu ${fmt(Math.round(S.raceAmt * sel.odds))} P` : 'Tippe oben ein Pferd an');
+    const val = el('div', { class: 'ramt' }, fmt(S.raceAmt) + ' P');
+    const upd = v => { S.raceAmt = v; rg.setAttribute('value', v); rg.value = v; val.textContent = fmt(v) + ' P'; rg.style.setProperty('--fill', ((v - R.min) / Math.max(1, max - R.min) * 100) + '%'); if (sel) out.textContent = `${fmt(v)} P auf ${sel.n} → bis zu ${fmt(Math.round(v * sel.odds))} P`; };
+    const rg = el('input', { type: 'range', class: 'rrange', min: R.min, max, step: 10, value: S.raceAmt, oninput: e => upd(Number(e.target.value)) });
+    rg.style.setProperty('--fill', ((S.raceAmt - R.min) / Math.max(1, max - R.min) * 100) + '%');
+    c.append(val, rg, el('div', { class: 'pills', style: 'margin-top:6px' }, [50, 100, 500, 1000].filter(v => v <= max).map(v => el('button', { class: 'pill', onclick: () => upd(v) }, fmt(v))), el('button', { class: 'pill', onclick: () => upd(max) }, 'Max')), out,
+      el('button', { class: 'w', disabled: !sel || P < R.min, onclick: e => { if (S.raceLock || S.raceSel == null) return; if (!confirm(`${fmt(S.raceAmt)} P auf ${R.horses[S.raceSel].n} setzen? Die Wette gilt sofort und kann nicht zurückgenommen werden.`)) return; S.raceLock = 1; e.target.disabled = true; sReady(); act('raceBet', { horse: S.raceSel, amount: S.raceAmt }).then(r => { if (r !== undefined) sCoin(0, 880); }).finally(() => { S.raceLock = 0; }); } }, P < R.min ? `Du brauchst mindestens ${R.min} P` : '🎟️ Wette platzieren'));
+  }
+  a.append(c);
+}
+function raceWatch(st) { // läuft das Rennen gerade los, öffnet sich bei allen automatisch die Rennbahn
+  const R = st.race; if (R && R.status === 'running' && S.raceSeen !== R.id) { S.raceSeen = R.id; showRace(R); }
+}
+function showRace(R, replay) {
+  if (!R || !R.script) return; sReady(); const sc = R.script, maxFin = Math.max(...sc.fin), offs = replay && R.status === 'done' ? 0 : (R.startAt - R.now), t0 = Date.now() + (replay && R.status === 'done' ? 3500 : offs);
+  const lanes = R.horses.map((h, i) => { const hz = el('div', { class: 'rhorse' }); hz.innerHTML = horseSvg(i, h.c) + '<i class="dust"></i>'; return { hz, lane: el('div', { class: 'rlane' }, el('span', { class: 'rln' }, String(i + 1)), hz) }; });
+  const board = el('div', { class: 'rboard' }), talk = el('div', { class: 'rtalk' }, 'Die Pferde gehen in die Startboxen …'), cd = el('div', { class: 'rcount' }), flash = el('div', { class: 'rflash' }), gates = el('div', { class: 'rgates' });
+  const track = el('div', { class: 'rtrack' }, el('div', { class: 'rstand' }), ...lanes.map(l => l.lane), el('div', { class: 'rfinish' }), gates, cd, flash);
+  const res = el('div', { class: 'rres' }), box = el('div', { class: 'racebox' }, el('div', { class: 'rhead' }, el('b', {}, '🏇 GRAND PRIX'), board), talk, track, res);
+  openModal(box, 'racemodal');
+  const pos = (i, t) => { const f = sc.fin[i]; if (t <= 0) return 0; if (t >= f) return 1 + Math.min(.05, (t - f) * .03); const u = t / f, k = Math.min(11, Math.floor(u * 12)), fr = u * 12 - k, cum = sc.seg[i], a0 = k ? cum[k - 1] : 0; let p = a0 + (cum[k] - a0) * fr; if (t < .6) p *= t / .6; return p; };
+  let lastLead = -1, lastTalk = 0, lastG = 0, ended = false, counted = -1, phot = false;
+  const names = R.horses.map(h => h.n), lines = [n => `${n} übernimmt die Führung!`, n => `${n} setzt sich an die Spitze!`, n => `Jetzt liegt ${n} vorne!`, n => `${n} zieht vorbei!`];
+  sRaceFanfare();
+  const frame = () => {
+    if (!document.body.contains(box)) return; const t = (Date.now() - t0) / 1000;
+    if (t < 0) { const n = Math.ceil(-t); if (n !== counted && n <= 3) { counted = n; cd.textContent = n; cd.className = 'rcount on'; beep(660, 0, .18, 'square', .08); } requestAnimationFrame(frame); return; }
+    if (counted !== 0) { counted = 0; cd.textContent = 'LOS!'; cd.className = 'rcount on go'; gates.classList.add('open'); track.classList.add('run'); sBell(0, 1320, .16, .9); sBell(.15, 1320, .12, .8); sCrowd(1.2, .08); setTimeout(() => { cd.className = 'rcount'; }, 700); }
+    const ps = R.horses.map((h, i) => pos(i, t)); lanes.forEach((l, i) => { l.hz.style.left = (Math.min(ps[i], 1.03) * 80).toFixed(2) + '%'; l.hz.classList.toggle('fin', ps[i] >= 1); });
+    const rank = [...ps.keys()].sort((x, y) => ps[y] - ps[x] || sc.fin[x] - sc.fin[y]);
+    board.innerHTML = rank.map(i => `<span class="rchip" style="background:${R.horses[i].c};color:${R.horses[i].c === '#f2f2f2' || R.horses[i].c === '#f0b429' ? '#111' : '#fff'}">${i + 1}</span>`).join('');
+    if (t < maxFin && Date.now() - lastG > 260) { lastG = Date.now(); sGallop(.05 + Math.min(.07, t / maxFin * .07)); if (t > maxFin - 3) sCrowd(.3, .05 + (t - (maxFin - 3)) * .03); }
+    const lead = rank[0]; if (t > .8 && lead !== lastLead && Date.now() - lastTalk > 1300 && ps[lead] < .97) { lastLead = lead; lastTalk = Date.now(); talk.textContent = lines[Math.floor(Math.random() * lines.length)](names[lead]); talk.classList.remove('pop'); void talk.offsetWidth; talk.classList.add('pop'); }
+    if (t > 4 && t < 4.2 && Date.now() - lastTalk > 1500) { lastTalk = Date.now(); talk.textContent = 'Halbzeit – das Feld liegt dicht beieinander!'; }
+    if (ps[lead] > .8 && ps[lead] < .97 && Date.now() - lastTalk > 1400) { lastTalk = Date.now(); talk.textContent = 'Zielgerade! Die Menge tobt!'; }
+    const w = sc.order[0], second = sc.order[1];
+    if (!phot && t >= sc.fin[w]) { phot = true; const close = sc.fin[second] - sc.fin[w] < .15; flash.className = 'rflash on'; talk.textContent = close ? `📸 Zielfoto! ${names[w]} gewinnt hauchdünn!` : `🏆 ${names[w]} gewinnt!`; sRaceWin(); }
+    if (!ended && t >= maxFin + .6) { ended = true; track.classList.remove('run');
+      const pod = sc.order.slice(0, 3).map((i, k) => el('div', { class: 'rpod p' + (k + 1) }, el('span', { class: 'rsilk', style: `background:${R.horses[i].c}` }, String(i + 1)), el('b', {}, ['🥇', '🥈', '🥉'][k] + ' ' + names[i]), el('small', {}, 'Quote ' + String(R.horses[i].odds).replace('.', ','))));
+      res.append(el('div', { class: 'rpods' }, pod));
+      if (R.my) { const won = R.my.h === w, amt = Math.round(R.my.amt * R.horses[w].odds); res.append(el('div', { class: 'rmine ' + (won ? 'won' : 'lost') }, won ? `Du gewinnst ${fmt(amt)} P!` : `Deine ${fmt(R.my.amt)} P auf ${names[R.my.h]} sind weg.`)); if (won) { coinRain(Math.min(40, 10 + Math.round(amt / 200))); [0, .15, .3, .45, .6].forEach((x, k) => sCoin(x, 988 + k * 60)); } }
+      res.append(el('button', { class: 'w', onclick: closeModal }, 'Schließen'));
+    }
+    if (!ended || t < maxFin + 1) requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
 function slotCard(a) {
   const st = S.st, K = st.slot, mine = st.account ? st.account.P : 0, last = K.last, can = !K.owner && mine >= K.stake;
   const M = machineEl(K, { reels: last ? last.reels : null, bal: mine, win: last ? last.win : 0, disabled: !can, btnText: K.owner ? 'NUR FÜR MITSPIELER' : can ? `DREHEN · ${K.stake} P` : `ZU WENIG P`, pull: lv => { if (!can) return showErr(K.owner ? 'Der Casino-Besitzer darf nicht spielen.' : `Du brauchst mindestens ${K.stake} P`); trySpin(lv); } });
@@ -611,7 +740,7 @@ function rememberGame() { // alle Spiele merken, damit man sie unten auf der Sta
 function connect() {
   S.es?.close();
   const es = S.es = new EventSource(`/api/games/${S.code}/events?token=${S.token}`);
-  es.onmessage = m => { S.st = JSON.parse(m.data); try { rememberGame(); checkMarket(); checkTier(); checkSlot(); } catch (e) { console.error(e); } if (/^(INPUT|SELECT)$/.test(document.activeElement.tagName)) S.dirty = true; else render(); }; // Eingaben nicht wegrendern
+  es.onmessage = m => { S.st = JSON.parse(m.data); try { rememberGame(); checkMarket(); checkTier(); checkSlot(); raceWatch(S.st); } catch (e) { console.error(e); } if (/^(INPUT|SELECT)$/.test(document.activeElement.tagName)) S.dirty = true; else render(); }; // Eingaben nicht wegrendern
   es.addEventListener('kicked', () => { showErr('Du wurdest aus der Lobby entfernt.'); clearSession(); });
   es.onerror = () => { if (es.readyState === 2) { showErr('Verbindung verloren – Spiel nicht mehr gefunden.'); clearSession(); } };
 }
@@ -706,7 +835,7 @@ const ROLE_HELP = {
   buergermeister: { who: 'stellt Gesetze zur Abstimmung.', job: 'Du machst die Gesetze der Stadt.', can: ['Einmal pro Runde ein Gesetz zur Abstimmung stellen', 'Einmal pro Spiel ein Förderprogramm vorschlagen (100 G für jeden aus der Bank)', 'Die Abstimmung beenden, sobald mehr als die Hälfte abgestimmt hat'], tip: ['Alle stimmen mit ab, auch du. Ohne Mehrheit kein Gesetz.'] },
   journalist: { who: 'recherchiert über Spieler und veröffentlicht Infos.', job: 'Du deckst auf, was andere lieber verbergen.', can: ['Einmal pro Runde über einen Spieler recherchieren (3 überprüfbare Fakten)', 'Einmal pro Runde einen Hinweis zur nächsten Aktienkarte bekommen', 'Einmal pro Runde eine deiner geheimen Infos öffentlich machen'], tip: ['Kontostände und Schwarzmarkt-Geschäfte findest du nie heraus.'] },
   makler: { who: 'kauft, vermietet und verkauft Immobilien.', job: 'Du handelst mit Immobilien und lebst von Mieten.', can: ['Im Reiter Immobilien Häuser kaufen (bis zu 6)', 'Vermieten: 4 % vom Wert pro LOS', 'Renovieren, ausbauen und wieder verkaufen', 'Bei Verträgen anderer als Makler Provision kassieren'], tip: ['Kauf kostet 3 % Steuer, Verkauf 5 %.', 'Vermieten nutzt das Haus ab, unter 30 % Zustand geht es nicht mehr.', 'Die Lage eines Hauses siehst du erst nach dem Kauf.'] },
-  casino: { who: 'betreibt das Casino und verwaltet die P-Kasse.', job: 'Dir gehört das Casino, und das Casino gewinnt meistens.', can: ['Das Casino-Konto in P verwalten (nur du siehst es)', 'P ein- und auszahlen', 'Am Automaten Fortuna Fruits verdienen'], tip: ['Gehalt je nach Casino-Kasse: 500 G, ab 30.000 P 700 G, ab 50.000 P 1.000 G, im Minus nur 20 G.', 'Auszahlungen über 1.000 P und an dich selbst gibt der Polizeichef frei (ohne Polizeichef der Spielleiter).', 'Beim Umtausch von P gehen 2 % ans Casino.', 'Spieler können P bei dir einzahlen und bekommen dafür echte Chips am Tisch. Beim Zurücktauschen zahlst du ihnen P aus.'] },
+  casino: { who: 'betreibt das Casino und verwaltet die P-Kasse.', job: 'Dir gehört das Casino, und das Casino gewinnt meistens.', can: ['Das Casino-Konto in P verwalten (nur du siehst es)', 'P ein- und auszahlen', 'Am Automaten Fortuna Fruits verdienen', 'Pferderennen öffnen und starten (du selbst wettest nicht mit)'], tip: ['Gehalt je nach Casino-Kasse: 500 G, ab 30.000 P 700 G, ab 50.000 P 1.000 G, im Minus nur 20 G.', 'Auszahlungen über 1.000 P und an dich selbst gibt der Polizeichef frei (ohne Polizeichef der Spielleiter).', 'Beim Umtausch von P gehen 2 % ans Casino.', 'Spieler können P bei dir einzahlen und bekommen dafür echte Chips am Tisch. Beim Zurücktauschen zahlst du ihnen P aus.'] },
   anwalt: { who: 'vertritt Spieler vor Gericht gegen Honorar.', job: 'Du vertrittst Spieler vor Gericht, gegen Honorar.', can: ['Mandatsanfragen annehmen oder ablehnen', 'Beim Annehmen bekommst du das vereinbarte Honorar', 'Als Geschworener zählt deine Stimme 1,5-fach'], tip: ['Solange du in einem Fall eine Anfrage hast, kommst du dort nicht in die Jury.'] },
   investor: { who: 'blickt bei der Börse hinter die Kulissen.', job: 'Du kennst die Börse besser als alle anderen.', can: ['Einmal pro Runde die nächste Aktienkarte ansehen (manchmal unklar)', 'Einmal pro Runde einen Handel ohne Gebühr', 'Einmal pro Spiel eine Firmeninfo oder die Marktstimmung'], tip: ['Startups (NeoLabs, RocketGreen) kannst du nicht einsehen.'] },
   normal: { who: 'hat keine Sonderrolle, zieht Karrierekarten.', job: 'Du hast keine Sonderrolle, dafür eine Karriere.', can: ['Einmal pro Runde eine Karrierekarte ziehen', 'Karten bringen Prämien oder ein dauerhaft höheres Gehalt'], tip: ['Dein Gehalt kann über die 200 G hinaus wachsen.'] },
@@ -733,7 +862,7 @@ function game() {
   const l = el('div', { class: 'card' }, el('h2', {}, 'Mitspieler'));
   st.players.forEach(p => l.append(el('div', { class: 'pl', style: 'display:flex;justify-content:space-between;align-items:center;gap:8px' }, el('span', {}, el('span', { class: 'dot' + (p.online ? ' on' : '') }), `${p.name} – ${st.roles[p.role].name}${p.insolvent ? ' · ⚠ insolvent' : ''}`), tierChip(p.tier))));
   const nm = id => id ? (st.players.find(p => p.id === id)?.name || '?') : 'Bank', nmE = (e, id) => !id && ['aktienkauf', 'aktienverkauf', 'dividende'].includes(e.type) ? 'Börse' : nm(id);
-  const LBL = { casino_einzahlung: 'Casino-Einzahlung', casino_provision: 'Casino-Provision', immobilien: 'Immobilien', immobilienkauf: 'Immobilienkauf', immobilienverkauf: 'Immobilienverkauf', polizeistrafe: 'Polizeistrafe', automat_einsatz: 'Automat · Einsatz', automat_gewinn: 'Automat · Gewinn', umtauschgebuehr: 'Umtauschgebühr', casino_auszahlung: 'Casino-Auszahlung', treuebonus: 'Treuebonus', karriere: 'Karrierekarte', umtausch: 'Währungsumtausch', transaktionssteuer: 'Transaktionssteuer', karte: 'Karte', gesetz: 'Gesetz', kredit_auszahlung: 'Kredit', kredit_rückzahlung: 'Kreditrückzahlung', kredit_bonus: 'Kredit-Bonus', verzugsgebühr: 'Verzugsgebühr', startkapital: 'Startkapital', gehalt: 'LOS-Gehalt', überweisung: 'Überweisung', bank_auszahlung: 'Bankauszahlung', bank_einzug: 'Bankeinzug', los_abgelehnt: 'LOS abgelehnt', vertrag_zahlung: 'Vertragszahlung', maklerprovision: 'Maklerprovision', gerichtsurteil: 'Gerichtsurteil', anwaltsgebühr: 'Anwaltsgebühr', schwarzmarkt: 'Schwarzmarkt', auktion: 'Auktion', gebot_verfallen: 'Gebot verfallen', förderprogramm: 'Förderprogramm', freiparken_einzahlung: 'Frei Parken: Einzahlung', freiparken_auszahlung: 'Frei Parken: Auszahlung', aktiengebühr: 'Gewinnsteuer (Aktien)', freigabe_abgelehnt: 'Freigabe abgelehnt', aktienkauf: 'Aktienkauf', aktienverkauf: 'Aktienverkauf', dividende: 'Dividende', zahlungsaufschub: 'Zahlungsaufschub', umwandlung: 'Umwandlung' };
+  const LBL = { pferdewette: 'Pferdewette', pferdewette_gewinn: 'Pferdewette · Gewinn', casino_einzahlung: 'Casino-Einzahlung', casino_provision: 'Casino-Provision', immobilien: 'Immobilien', immobilienkauf: 'Immobilienkauf', immobilienverkauf: 'Immobilienverkauf', polizeistrafe: 'Polizeistrafe', automat_einsatz: 'Automat · Einsatz', automat_gewinn: 'Automat · Gewinn', umtauschgebuehr: 'Umtauschgebühr', casino_auszahlung: 'Casino-Auszahlung', treuebonus: 'Treuebonus', karriere: 'Karrierekarte', umtausch: 'Währungsumtausch', transaktionssteuer: 'Transaktionssteuer', karte: 'Karte', gesetz: 'Gesetz', kredit_auszahlung: 'Kredit', kredit_rückzahlung: 'Kreditrückzahlung', kredit_bonus: 'Kredit-Bonus', verzugsgebühr: 'Verzugsgebühr', startkapital: 'Startkapital', gehalt: 'LOS-Gehalt', überweisung: 'Überweisung', bank_auszahlung: 'Bankauszahlung', bank_einzug: 'Bankeinzug', los_abgelehnt: 'LOS abgelehnt', vertrag_zahlung: 'Vertragszahlung', maklerprovision: 'Maklerprovision', gerichtsurteil: 'Gerichtsurteil', anwaltsgebühr: 'Anwaltsgebühr', schwarzmarkt: 'Schwarzmarkt', auktion: 'Auktion', gebot_verfallen: 'Gebot verfallen', förderprogramm: 'Förderprogramm', freiparken_einzahlung: 'Frei Parken: Einzahlung', freiparken_auszahlung: 'Frei Parken: Auszahlung', aktiengebühr: 'Gewinnsteuer (Aktien)', freigabe_abgelehnt: 'Freigabe abgelehnt', aktienkauf: 'Aktienkauf', aktienverkauf: 'Aktienverkauf', dividende: 'Dividende', zahlungsaufschub: 'Zahlungsaufschub', umwandlung: 'Umwandlung' };
   sec('konto');
   { // ---- Kontokarte im Vordergrund ----
     const cd = st.card, w = st.wealth, nx = cd.next;
@@ -977,7 +1106,7 @@ function game() {
     '⚠ LETZTE WARNUNG\n\nNotiere dir den Spielcode ' + S.st.code + ' und deinen Namen. Ohne beides kommst du nicht zurück. Dein Konto bleibt im Spiel, bis du wieder beitrittst.' + (S.st.me === S.st.hostId ? '\n\nDu bist der Spielleiter: Solange du abgemeldet bist, kann niemand Karten ziehen oder das Spiel verwalten!' : '')], 'ABMELDEN', clearSession) }, 'Auf diesem Gerät abmelden'));
 
   if (st.slot && st.slot.on) {
-    sec('casino'); slotCard(a);
+    sec('casino'); slotCard(a); raceCard(a, st);
     if (!st.slot.owner) { const ci = el('input', { type: 'number', min: 1, inputmode: 'numeric', placeholder: 'Betrag in P' }); // P ans Casino-Konto einzahlen, z. B. für echte Chips am Tisch
       a.append(el('div', { class: 'card' }, el('h2', {}, '🎲 P ans Casino einzahlen'), el('div', { class: 'mu' }, 'Für Spiele am Tisch: Du zahlst P aufs Casino-Konto und bekommst dafür vom Casino-Besitzer echte Chips. Zurück tauschst du beim Casino-Besitzer, er zahlt dir dann P aus.'), ci, el('button', { class: 'w', onclick: async () => { await act('casinoDeposit', { amount: ci.value }); ci.value = ''; } }, 'Einzahlen'))); }
   }

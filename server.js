@@ -235,7 +235,8 @@ const DECKS = {
     ev('e29', 'Wirtschaftliche Unsicherheit', 'Eine zufällig bestimmte Aktie fällt um 20 %.', { k: 'stock', pct: -20, n: 1 }), man('e30', 'Wirtschaftsgipfel', 'Es dürfen Vorschläge ausschließlich aus bestehenden Gesetzes- oder Projektkarten eingebracht werden.')],
   casino: [man('c1', 'Pokerabend', 'Der Casino-Besitzer organisiert ein offizielles freiwilliges Poker-Event (real am Tisch).'), man('c2', 'Jackpot', 'Ein zusätzlicher P-Preispool wird bereitgestellt (real am Tisch).'), man('c3', 'High-Roller-Abend', 'Offizieller Pokerabend mit freiwillig höheren Einsätzen.'),
     man('c4', 'Anfängerabend', 'Offizieller Pokerabend mit freiwillig niedrigen Einsätzen.'), ev('c5', 'Casino-Bonus', 'Spieler erhalten 100 P zusätzlich.', { k: 'give', cur: 'P', amt: 100, who: 'all' }), man('c6', 'Pokerfestival', 'Ein besonderes Poker-Event wird veranstaltet.'),
-    man('c7', 'Exklusiver Tisch', 'Ein besonderer Pokertisch wird angeboten.'), gv('c8', 'Glücksziehung', 'Ein Spieler erhält 100 P durch eine Ziehung.', 'P', 100), man('c9', 'Turnierabend', 'Ein Pokerturnier wird veranstaltet.'), man('c10', 'Casino-Sonderveranstaltung', 'Eine besondere Casino-Veranstaltung wird aktiviert.')],
+    man('c7', 'Exklusiver Tisch', 'Ein besonderer Pokertisch wird angeboten.'), gv('c8', 'Glücksziehung', 'Ein Spieler erhält 100 P durch eine Ziehung.', 'P', 100), man('c9', 'Turnierabend', 'Ein Pokerturnier wird veranstaltet.'), man('c10', 'Casino-Sonderveranstaltung', 'Eine besondere Casino-Veranstaltung wird aktiviert.'),
+    ev('c11', 'Großer Renntag', 'Das Casino erhält 2.000 P Sponsorengeld und muss sofort ein Pferderennen öffnen.', { k: 'casinoP', amt: 2000, note: 'Sponsorengeld Großer Renntag' }, { k: 'race' }), ev('c12', 'Finanzspritze fürs Casino', 'Ein stiller Investor überweist dem Casino 2.000 P.', { k: 'casinoP', amt: 2000, note: 'Finanzspritze' })],
   schwarz: [sw('s1', 'Marktanalyse', 'Eine Marktanalyse wird für 50 D angeboten.', 50), sw('s2', 'Exklusive Grundstücksinformation', 'Exklusive Information zu einem Grundstück für 75 D.', 75), sw('s3', 'Verstecktes Handelsangebot', 'Ein geheimes Handelsangebot wird für 100 D zugänglich.', 100),
     sw('s4', 'Wirtschaftlicher Insiderbericht', 'Ein vertraulicher Wirtschaftsbericht wird für 150 D angeboten.', 150), sw('s5', 'Sondervermittlung', 'Sondervermittlung eines Geschäfts für 100 D.', 100), sw('s6', 'Geheimer Kreditkontakt', 'Kontakt zu einer geheimen Kreditmöglichkeit für 100 D.', 100),
     sw('s7', 'Exklusiver Aktientipp', 'Ein geheimer Aktientipp wird für 125 D angeboten.', 125), sw('s8', 'Verdeckte Auktion', 'Zugang zu einer verdeckten Auktion für 150 D.', 150), sw('s9', 'Geschäftskontakte', 'Zugang zu besonderen Geschäftskontakten für 75 D.', 75), sw('s10', 'Seltene Gelegenheit', 'Eine besondere Gelegenheit wird für 200 D angeboten.', 200),
@@ -246,7 +247,7 @@ const DECKS = {
     ev('s22', 'Schwarzmarkt-Boom', 'Angebote sind für eine Runde 25 % günstiger.', { k: 'market', v: 'boom' }), ev('s23', 'Verdächtige Transaktion', 'Die Polizei darf eine begründete Untersuchung einleiten.', { k: 'reset', role: 'polizeichef', ability: 'investigate' }),
     man('s24', 'Geheime Auktion', 'Die Teilnahme an einer geheimen Auktion kostet 100 D (am Tisch).'), sw('s25', 'Insider-Netzwerk', 'Für 150 D erhält der Spieler zusätzliche geheime Informationen.', 150)],
 };
-// Sonderkarten = Gemeinschaftskarten + Casino-Karten + Schwarzmarkt-Karten in EINEM Stapel (65 Karten)
+// Sonderkarten = Gemeinschaftskarten + Casino-Karten + Schwarzmarkt-Karten in EINEM Stapel (67 Karten)
 DECKS.sonder = [...DECKS.gemein.map(c => ({ ...c, cat: 'Gemeinschaft' })), ...DECKS.casino.map(c => ({ ...c, cat: 'Casino' })), ...DECKS.schwarz.map(c => ({ ...c, cat: 'Schwarzmarkt' }))]; delete DECKS.gemein; delete DECKS.casino; delete DECKS.schwarz;
 const TARGET_DECKS = ['sonder']; // Stapel, bei denen vor dem Ziehen ein Spieler gewählt wird
 const FIXED_DECKS = !!process.env.DECK_FIXED; // nur für Tests: feste Reihenfolge statt Zufall
@@ -290,6 +291,8 @@ function applyCard(g, card, deckKey, ctx) {
     else if (f.k === 'stock') { st.prev = { ...st.prices }; const ids = f.n === 'all' ? COMPANIES.map(c => c[0]) : shuffle(COMPANIES.map(c => c[0])).slice(0, f.n);
       for (const id of ids) st.prices[id] = clampPrice(st, id, st.prices[id] * (1 + f.pct / 100)); notes.push(`${ids.map(coName).join(', ')} ${f.pct > 0 ? '+' : ''}${f.pct} %`); st.hist.push({ p: { ...st.prices }, e: `${card.t}: ${ids.map(coName).join(', ')} ${f.pct > 0 ? '+' : ''}${f.pct} %` }); st.hist = st.hist.slice(-300); st.seq = (st.seq || 0) + 1; }
     else if (f.k === 'bank') g.bank.G += f.amt;
+    else if (f.k === 'casinoP') { if (g.players.some(p => p.role === 'casino')) { const c = casinoOf(g); c.P += f.amt; c.log.push({ t: Date.now(), type: 'einzahlung', amt: f.amt, note: f.note }); notes.push(`Casino-Konto +${f.amt} P`); } }
+    else if (f.k === 'race') { if (g.players.some(p => p.role === 'casino')) { raceSettle(g); if (!g.race || g.race.status === 'done') { g.race = raceNew(); notes.push('Pferderennen ist offen – jetzt wetten!'); } } }
     else if (f.k === 'market') { const m = (g.market ||= { closed: false, offers: [] }); if (f.v === 'close') m.closed = true; if (f.v === 'open') { m.closed = false; } if (f.v === 'boom') m.boom = true; }
     else if (f.k === 'reset') { const p = g.players.find(x => x.role === f.role); if (p && g.used?.[p.id]) delete g.used[p.id][f.ability]; }
     else if (f.k === 'tip') { const id = shuffle(COMPANIES.filter(c => !isStartup(c[0])).map(c => c[0]))[0]; prepDeck(st); const rest = st.deck.map(i => CARDS[i]).filter(c => c.all || c.co === id); addSecret(g, target.id, `Tipp ${coName(id)}: Kurs ${st.prices[id]} G. Im Kartenstapel noch ${rest.filter(c => c.pct > 0 || c.div).length} positive und ${rest.filter(c => c.pct < 0).length} negative Karten für diese Firma.`); }
@@ -387,6 +390,7 @@ function view(g, pid) {
     rnd: rnd(g, pid), used: usedMap(g, pid), freeArmed: !!(g.freeSell || {})[pid], taxFree: !!(g.taxFree || {})[pid], secrets: (g.secrets || {})[pid] || [], news: (g.news || []).slice(-15).reverse(),
     laws: g.status === 'running' ? { library: LAWS, active: activeLaws(g), vote: g.vote ? { id: g.vote.id, lawId: g.vote.lawId, name: g.vote.lawId === 'fund' ? 'Förderprogramm' : LAWS.find(x => x.id === g.vote.lawId).name, desc: g.vote.lawId === 'fund' ? `Jeder Spieler erhält ${FUND_AMOUNT} G von der Bank.` : LAWS.find(x => x.id === g.vote.lawId).desc, voted: Object.keys(g.vote.votes).length, total: g.players.length, need: Math.floor(g.players.length / 2) + 1, mine: g.vote.votes[pid] } : null } : null,
     casino: g.status === 'running' && me && me.role === 'casino' ? { P: casinoOf(g).P, log: casinoOf(g).log.slice(-60).reverse(), limit: CASINO_LIMIT, big: CASINO_BIG } : null,
+    race: g.status === 'running' && g.race ? (() => { const r = g.race, run = r.status !== 'open'; return { id: r.id, status: r.status, now: Date.now(), startAt: r.startAt || null, ms: RACE_MS, min: RACE_MIN, max: RACE_MAX, horses: r.horses.map(h => ({ n: h.n, c: h.c, odds: h.odds })), my: r.bets[pid] || null, count: Object.keys(r.bets).length, pot: Object.values(r.bets).reduce((a, x) => a + x.amt, 0), bets: me && me.role === 'casino' ? Object.entries(r.bets).map(([p, x]) => ({ name: pname(g, p), h: x.h, amt: x.amt })) : null, script: run ? { order: r.order, fin: r.fin, seg: r.seg } : null, paid: r.status === 'done' ? (r.paid || {})[pid] || 0 : null, done: r.status === 'done' }; })() : null,
     slot: g.status === 'running' ? { on: g.players.some(p => p.role === 'casino'), owner: me?.role === 'casino', stake: SLOT_STAKE, fruits: [...SLOT_FRUITS, SLOT_SPECIAL], last: (g.spins || {})[pid] || null } : null,
     casinoReq: g.status === 'running' ? (casinoOf(g).req || []).filter(r => me && (me.role === 'casino' || casinoApprover(g) === pid)).map(r => ({ id: r.id, to: r.to, amount: r.amount, note: r.note, canDecide: casinoApprover(g) === pid })) : [],
     ex: { fees: { casino: FEE_CASINO, bank: pid && g.accounts && g.accounts[pid] ? feeBankOf(g, pid) : FEE_BANK }, los: (g.los || {})[pid] || 0, dLeft: D_LIMIT - dEx(g, pid).used, dLimit: D_LIMIT }, rate: pid && g.accounts && g.accounts[pid] ? loanRate(g, pid) : hasLaw(g, 'nied') ? 0.05 : 0.10, loanExtra: pid && g.accounts && g.accounts[pid] ? LOAN_EXTRA[rankOf(g, pid)] || [] : [],
@@ -407,10 +411,11 @@ function view(g, pid) {
     parking: g.status === 'running' ? (g.freepark || { G: 0 }).G : 0,
     bigPay: BIG_PAY, payouts: (g.payouts || []).filter(r => r.pid === pid || r.by === pid || apprOf(g, r) === pid).map(r => ({ id: r.id, pid: r.pid, by: r.by || null, cur: r.cur || 'G', source: r.source, amount: r.amount, note: r.note, canDecide: apprOf(g, r) === pid, apprName: (g.players.find(p => p.id === apprOf(g, r)) || {}).name })),
     bank: me?.role === 'bankdirektor' ? g.bank : null,
-    log: g.status === 'running' && me ? g.log.filter(l => (me.role === 'bankdirektor' && !['aktienkauf', 'aktienverkauf', 'dividende', 'automat_einsatz', 'automat_gewinn', 'casino_auszahlung', 'casino_einzahlung', 'immobilien', 'immobilienkauf', 'immobilienverkauf'].includes(l.type)) || l.from === pid || l.to === pid).slice(-60).reverse().map(l => l.privNote && l.from !== pid && l.to !== pid ? { ...l, privNote: undefined } : l) : [],
+    log: g.status === 'running' && me ? g.log.filter(l => (me.role === 'bankdirektor' && !['aktienkauf', 'aktienverkauf', 'dividende', 'automat_einsatz', 'automat_gewinn', 'pferdewette', 'pferdewette_gewinn', 'casino_auszahlung', 'casino_einzahlung', 'immobilien', 'immobilienkauf', 'immobilienverkauf'].includes(l.type)) || l.from === pid || l.to === pid).slice(-60).reverse().map(l => l.privNote && l.from !== pid && l.to !== pid ? { ...l, privNote: undefined } : l) : [],
     roles: Object.fromEntries(Object.entries(ROLES).map(([k, v]) => [k, { name: v[0], salary: v[1] }])),
   };
 }
+setInterval(() => { for (const g of Object.values(games)) if (g && g.race && g.race.status === 'running' && raceSettle(g)) broadcast(g); }, 4000); // falls der Server mitten im Rennen neu startet
 function broadcast(g) { checkTiers(g); for (const c of clients[g.code] || []) c.res.write(`data: ${JSON.stringify(view(g, c.pid))}\n\n`); save(); }
 
 class Err extends Error { constructor(m, s = 400) { super(m); this.status = s; } }
@@ -427,6 +432,28 @@ function addPlayer(g, name) {
 }
 
 // ---- Spielautomat „Fortuna Fruits“: Einsatz 50 P; Ergebnis wird auf dem Server ausgewürfelt ----
+// ---- Pferderennen: der Casino-Besitzer öffnet und startet, alle anderen wetten in P; der Sieger wird erst beim Start nach den echten Chancen gelost (Casino-Vorteil ca. 10 %) ----
+const RACE_NAMES = ['Blitz', 'Goldmähne', 'Sturmwind', 'Schwarze Perle', 'Donnerhuf', 'Silberpfeil', 'Sternschnuppe', 'Wüstenkönig', 'Nachtfalke', 'Kaiserin', 'Feuerteufel', 'Glückspilz', 'Rote Rakete', 'Morgenstern'];
+const RACE_COLORS = ['#e23b3b', '#f0b429', '#2f80ed', '#27ae60', '#9b51e0', '#f2f2f2'], RACE_MIN = 10, RACE_MAX = 5000, RACE_MS = 13500, RACE_LEAD = 3500, RACE_EDGE = 0.9;
+function raceNew() {
+  const w = shuffle([34, 24, 16, 12, 8, 6].map(x => x * rr(.8, 1.25))), sum = w.reduce((a, b) => a + b, 0), names = shuffle(RACE_NAMES.slice()).slice(0, 6);
+  return { id: rid(3), status: 'open', bets: {}, t: Date.now(), horses: w.map((x, i) => ({ n: names[i], c: RACE_COLORS[i], p: x / sum, odds: Math.max(1.2, Math.round(RACE_EDGE * sum / x * 10) / 10) })) };
+}
+function raceScript(r) { // Sieger nach Wahrscheinlichkeit, Rest gewichtet; je Pferd 12 Teilstrecken mit wechselndem Tempo (Führungswechsel), Zielzeiten nach Platz
+  let x = Math.random(), win = 5; for (let i = 0; i < 6; i++) { if (x < r.horses[i].p) { win = i; break; } x -= r.horses[i].p; }
+  const rest = [0, 1, 2, 3, 4, 5].filter(i => i !== win), order = [win]; while (rest.length) { const tot = rest.reduce((a, i) => a + r.horses[i].p, 0); let y = Math.random() * tot, k = 0; for (; k < rest.length - 1; k++) { if (y < r.horses[rest[k]].p) break; y -= r.horses[rest[k]].p; } order.push(rest.splice(k, 1)[0]); }
+  let T = 10.2 + Math.random() * .5; const fin = []; order.forEach((h, pl) => { fin[h] = Math.min(T, 12.6 + pl * .05); T += pl === 0 ? (Math.random() < .35 ? rr(.03, .12) : rr(.15, .6)) : rr(.1, .6); });
+  const seg = r.horses.map(() => { const v = Array.from({ length: 12 }, () => rr(.6, 1.4)), tot = v.reduce((a, b) => a + b, 0); let c = 0; return v.map(z => Math.round((c += z / tot) * 1000) / 1000); });
+  r.winner = win; r.order = order; r.fin = fin.map(t => Math.round(t * 100) / 100); r.seg = seg;
+}
+function raceSettle(g) { // nach dem Rennen: Gewinne vom Casino-Konto auszahlen (darf ins Minus)
+  const r = g.race; if (!r || r.status !== 'running' || Date.now() < r.startAt + RACE_MS) return false; const c = casinoOf(g), h = r.horses[r.winner]; r.status = 'done'; r.paid = {};
+  for (const [pid, bt] of Object.entries(r.bets)) if (bt.h === r.winner && g.accounts[pid]) { const win = Math.round(bt.amt * h.odds); g.accounts[pid].P += win; c.P -= win; r.paid[pid] = win;
+    g.log.push({ t: Date.now(), type: 'pferdewette_gewinn', from: null, to: pid, cur: 'P', amt: win, note: `Pferderennen · ${h.n} (Quote ${h.odds})` }); c.log.push({ t: Date.now(), type: 'auszahlung', amt: win, note: `Pferderennen: ${pname(g, pid)} gewinnt ${win} P auf ${h.n}` }); }
+  c.log = c.log.slice(-200); const big = Object.entries(r.paid).filter(([, v]) => v >= CASINO_BIG);
+  news(g, `🏇 Pferderennen: ${h.n} gewinnt (Quote ${h.odds})!${big.length ? ' ' + big.map(([p, v]) => `${pname(g, p)} kassiert ${fmtN(v)} P!`).join(' ') : ''}`, big.length > 0); return true;
+}
+const fmtN = n => n.toLocaleString('de-DE');
 const SLOT_STAKE = 50, SLOT_FRUITS = ['🍒', '🍋', '🍊', '🍇', '🍉', '🍓'], SLOT_SPECIAL = '🍍'; // 🍍 = Goldene Ananas (Spezialfrucht)
 const SLOT_TABLE = [ // Wahrscheinlichkeit (kumuliert geprüft), Treffer, Gewinn, Spezialfrucht
   { p: .02 / 3, n: 5, win: 2000, special: true }, { p: .02 * 2 / 3, n: 5, win: 1000 }, { p: .05, n: 4, win: 200 }, { p: .20, n: 3, win: 50 }];
@@ -606,6 +633,22 @@ const actions = {
     c.log.push({ t: Date.now(), type: 'spiel', amt: SLOT_STAKE, win: r.win, note: `${me.name}: ${r.reels.join(' ')}${r.win ? ` · ${r.n}× → ${r.win} P Gewinn` : ''}` }); c.log = c.log.slice(-200);
     (g.spins ||= {})[me.id] = { id: rid(3), reels: r.reels, n: r.n, win: r.win, special: r.special, fruit: r.fruit, stake: SLOT_STAKE, t: Date.now() };
     if (r.n === 5) news(g, `🎰 JACKPOT! ${me.name} gewinnt ${r.win} P am Automaten „Fortuna Fruits“ (5× ${r.fruit})!`, true);
+  },
+  raceOpen(g, me) {
+    if (g.status !== 'running') throw new Err('Spiel läuft nicht'); if (me.role !== 'casino') throw new Err('Nur der Casino-Besitzer öffnet Pferderennen', 403); raceSettle(g);
+    if (g.race && g.race.status !== 'done') throw new Err('Es läuft schon ein Rennen'); g.race = raceNew(); news(g, '🏇 Das Casino öffnet ein Pferderennen – jetzt im Casino-Reiter wetten!');
+  },
+  raceBet(g, me, b) {
+    const r = g.race; if (!r || r.status !== 'open') throw new Err('Gerade ist kein Rennen offen für Wetten'); if (me.role === 'casino') throw new Err('Der Casino-Besitzer darf nicht mitwetten', 403);
+    if (r.bets[me.id]) throw new Err('Du hast schon gewettet'); const h = Number(b.horse), amt = Number(b.amount); if (!Number.isInteger(h) || h < 0 || h > 5) throw new Err('Bitte ein Pferd wählen');
+    if (!Number.isInteger(amt) || amt < RACE_MIN || amt > RACE_MAX) throw new Err(`Einsatz: ${RACE_MIN} bis ${fmtN(RACE_MAX)} P`); const acc = g.accounts[me.id]; if (acc.P < amt) throw new Err('Nicht genug P');
+    const c = casinoOf(g); acc.P -= amt; c.P += amt; r.bets[me.id] = { h, amt, t: Date.now() };
+    g.log.push({ t: Date.now(), type: 'pferdewette', from: me.id, to: null, cur: 'P', amt, note: `${r.horses[h].n} · Quote ${r.horses[h].odds}` }); c.log.push({ t: Date.now(), type: 'einzahlung', amt, note: `Pferdewette von ${me.name} (${r.horses[h].n})` }); c.log = c.log.slice(-200);
+  },
+  raceStart(g, me) {
+    const r = g.race; if (me.role !== 'casino') throw new Err('Nur der Casino-Besitzer startet das Rennen', 403); if (!r || r.status !== 'open') throw new Err('Kein offenes Rennen');
+    if (!Object.keys(r.bets).length) throw new Err('Noch hat niemand gewettet'); raceScript(r); r.status = 'running'; r.startAt = Date.now() + RACE_LEAD;
+    const code = g.code; setTimeout(() => { const gg = games[code]; if (gg && raceSettle(gg)) broadcast(gg); }, RACE_LEAD + RACE_MS + 200);
   },
   casinoDecision(g, me, b) {
     const c = casinoOf(g), r = (c.req || []).find(x => x.id === b.requestId); if (!r) throw new Err('Anfrage nicht gefunden');
