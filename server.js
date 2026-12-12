@@ -5,7 +5,7 @@ const DATA = process.env.DATA_FILE || path.join(__dirname, 'data.json');
 
 // Rollen & Gehälter laut Projektübergabe (Kap. 4/5)
 const ROLES = {
-  bankdirektor: ['Bankdirektor', 400], polizeichef: ['Polizeichef', 300], buergermeister: ['Bürgermeister', 300],
+  bankdirektor: ['Bankdirektor', 400], polizeichef: ['Polizeichef', 400], buergermeister: ['Bürgermeister', 300],
   journalist: ['Journalist', 250], makler: ['Immobilienmakler', 250], casino: ['Casino-Besitzer', 500],
   anwalt: ['Rechtsanwalt', 250], investor: ['Investor', 250], normal1: ['Normalspieler 1', 200], normal2: ['Normalspieler 2', 200],
 };
@@ -81,7 +81,10 @@ function useAbility(g, me, key, perGame) { // "einmal pro Runde" bzw. "einmal pr
 }
 const usedMap = (g, pid) => Object.fromEntries(Object.entries((g.used || {})[pid] || {}).filter(([, m]) => m === 'game' || m === rnd(g, pid)).map(([k]) => [k, true]));
 const news = (g, text, b) => { (g.news ||= []).push({ t: Date.now(), text, b: !!b }); g.news = g.news.slice(-30); };
-const addSecret = (g, pid, text) => { ((g.secrets ||= {})[pid] ||= []).push({ id: rid(3), text, t: Date.now() }); };
+const addSecret = (g, pid, text, extra) => { ((g.secrets ||= {})[pid] ||= []).push({ id: rid(3), text, t: Date.now(), ...extra }); };
+const HOST_W = 1.5, LAWYER_W = 1.5, POLICE_MAX = 200; // Stimmgewicht Spielleitung / Anwalt; höchste Strafe, die der Polizeichef allein verhängen darf
+const readable = c => !c.co || !isStartup(c.co); // Startups lassen sich nicht einsehen
+const voterList = c => c.voters || (c.voters = c.jurors.map(p => ({ pid: p, w: 1, kind: 'Geschworener' })));
 function prepDeck(st) { st.deck = st.deck.filter(i => i < CARDS.length); if (!st.deck.length) st.deck = shuffle(CARDS.map((_, i) => i)); return CARDS[st.deck[st.deck.length - 1]]; }
 const coName = id => COMPANIES.find(x => x[0] === id)[1];
 const describe = c => c.calm ? 'Ruhiger Handel – die Kurse bewegen sich kaum' : c.pct ? `${c.all ? 'Alle Aktien' : coName(c.co)} ${c.pct > 0 ? '+' : ''}${c.pct} %` : `${coName(c.co)}: ${c.div} % Dividende vom Kurs pro Aktie`;
@@ -148,9 +151,11 @@ const roleOf = (g, pid) => g.players.find(p => p.id === pid)?.role;
 const involved = (g, c, pid) => pid === c.plaintiff || pid === c.defendant || pid === g.hostId || roleOf(g, pid) === 'polizeichef' || c.jurors.includes(pid) || c.lawyers.some(l => l.pid === pid && l.accepted);
 const validVerdict = (c, v) => VERDICTS.includes(v) && !((v === 'Rückzahlung' || v === 'Schadensersatz') && !c.amount);
 function execVerdict(g, c, v) {
-  const amt = v === 'Geldstrafe' ? CASE_CATS[c.category] : (v === 'Rückzahlung' || v === 'Schadensersatz') ? c.amount : 0; // negative Kontostände sind laut Regeln erlaubt
+  const amt = c.fineId ? 0 : v === 'Geldstrafe' ? CASE_CATS[c.category] : (v === 'Rückzahlung' || v === 'Schadensersatz') ? c.amount : 0; // negative Kontostände sind laut Regeln erlaubt
   if (amt) { g.accounts[c.defendant].G -= amt; if (v === 'Geldstrafe') parkOf(g).G += amt; else g.accounts[c.plaintiff].G += amt;
     g.log.push({ t: Date.now(), type: 'gerichtsurteil', from: c.defendant, to: v === 'Geldstrafe' ? null : c.plaintiff, cur: 'G', amt, note: `${v} · ${c.category}` }); }
+  const fn = c.fineId && (g.fines || []).find(f => f.id === c.fineId);
+  if (fn && v === 'Freispruch' && !fn.refunded) { fn.refunded = true; g.accounts[fn.target].G += fn.amt; parkOf(g).G -= fn.amt; g.log.push({ t: Date.now(), type: 'gerichtsurteil', from: null, to: fn.target, cur: 'G', amt: fn.amt, note: 'Strafe aufgehoben · Freispruch' }); }
   c.verdict = { type: v, amount: amt }; c.status = 'abgeschlossen';
   news(g, `⚖️ Urteil ${pname(g, c.plaintiff)} ./. ${pname(g, c.defendant)} (${c.category}): ${v}${amt ? ` – ${amt} G` : ''}`);
 }
@@ -206,7 +211,7 @@ function drawCard(g, key) { // Mischen ohne Zurücklegen, bei leerem Stapel wird
 function drawerFor(g, targetId) { // Für den Spielleiter selbst zieht der Bankdirektor (sonst der Polizeichef) – so kann er sich keine Karten aussuchen oder wiederholen
   if (targetId !== g.hostId) return g.hostId; const pick = r => g.players.find(p => p.role === r && p.id !== g.hostId)?.id; return pick('bankdirektor') || pick('polizeichef') || g.hostId;
 }
-function moodText(g) { const st = stocksOf(g); prepDeck(st); const rest = st.deck.map(i => CARDS[i]); return `Marktstimmung: noch ${rest.length} Karten im Aktienstapel – ${rest.filter(c => c.pct > 0 || c.div).length} positive, ${rest.filter(c => c.pct < 0).length} negative.`; }
+function moodText(g) { const st = stocksOf(g); prepDeck(st); const rest = st.deck.map(i => CARDS[i]).filter(readable); return `Marktstimmung: noch ${rest.length} Karten im Aktienstapel – ${rest.filter(c => c.pct > 0 || c.div).length} positive, ${rest.filter(c => c.pct < 0).length} negative.`; }
 function nextCardText(g) { const c = prepDeck(stocksOf(g)); return `Die nächste Aktien-Ereigniskarte ist „${c.t}“: ${describe(c)}.`; }
 function offerSecret(g, id) { // Inhalt der Schwarzmarkt-Angebote: Informationen werden echt erzeugt, Dienste sind Gutscheine, die am Tisch eingelöst werden
   if (id === 's1') return moodText(g); if (id === 's4') return `${moodText(g)} ${nextCardText(g)}`; if (id === 's7') return nextCardText(g); if (id === 's25') return `${nextCardText(g)} ${moodText(g)}`;
@@ -324,9 +329,10 @@ function view(g, pid) {
     drawTargets: g.players.filter(p => drawerFor(g, p.id) === pid).map(p => p.id), canDrawEvents: pid === g.hostId,
     salaryNext: g.status === 'running' && me ? losPay(g, pid, true) : null,
     career: me && ['normal1', 'normal2'].includes(me.role) ? (() => { const c = careerState(g, pid), base = ROLES[me.role][1]; return { done: !!g.careerDone, earned: c.earned, base, finalSalary: base + c.perm, used: !!usedMap(g, pid).career, last: (g.lastCareer || {})[pid] || null, perm: c.perm, temp: c.temp, next: c.next, mult: c.mult, nextCur: c.nextCur, delayed: c.delayed.map(d => ({ ...d, in: d.atLos - ((g.los || {})[pid] || 0) })), left: (g.decks || {}).karriere?.length ?? CAREER.length, total: CAREER.length }; })() : null,
+    fines: (g.fines || []).filter(f => f.target === pid || f.by === pid).slice(-10).reverse().map(f => ({ id: f.id, by: f.by, target: f.target, cat: f.cat, amt: f.amt, reason: f.reason, objected: f.objected, refunded: !!f.refunded })), policeMax: POLICE_MAX,
     meta: { contractTypes: CONTRACT_TYPES, cats: CASE_CATS, verdicts: VERDICTS },
     contracts: (g.contracts || []).filter(c => c.parties.includes(pid)).slice(-20).reverse().map(c => ({ id: c.id, type: c.type, title: c.title, text: c.text, parties: c.parties.map(p => ({ pid: p, ok: !!c.accepted[p] })), amount: c.amount, payer: c.payer, payee: c.payee, broker: c.broker, status: c.status, ended: Object.keys(c.ended).length, myEnd: !!c.ended[pid], myOk: !!c.accepted[pid] })),
-    cases: (g.cases || []).filter(c => involved(g, c, pid)).slice(-15).reverse().map(c => ({ id: c.id, no: c.no, plaintiff: c.plaintiff, defendant: c.defendant, category: c.category, desc: c.desc, amount: c.amount, status: c.status, fine: CASE_CATS[c.category], lawyers: c.lawyers, evidence: c.evidence, verdict: c.verdict, isJuror: c.jurors.includes(pid), myVote: c.votes[pid], jurors: pid === g.hostId ? c.jurors : undefined, note: c.note })),
+    cases: (g.cases || []).filter(c => involved(g, c, pid)).slice(-15).reverse().map(c => ({ id: c.id, no: c.no, plaintiff: c.plaintiff, defendant: c.defendant, category: c.category, desc: c.desc, amount: c.amount, status: c.status, fine: CASE_CATS[c.category], lawyers: c.lawyers, evidence: c.evidence, verdict: c.verdict, isJuror: voterList(c).some(v => v.pid === pid), myW: (voterList(c).find(v => v.pid === pid) || {}).w, voters: c.status === 'jury' ? voterList(c).map(v => ({ pid: v.pid, w: v.w, kind: v.kind, done: !!c.votes[v.pid] })) : undefined, myVote: c.votes[pid], jurors: pid === g.hostId ? c.jurors : undefined, fineId: c.fineId, note: c.note })),
     market: { closed: !!(g.market || {}).closed, boom: !!(g.market || {}).boom, offers: ((g.market || {}).offers || []).filter(o => o.status === 'offen' || o.seller === pid || o.buyer === pid).slice(-25).reverse().map(o => ({ id: o.id, seller: o.seller, title: o.title, price: (g.market || {}).boom ? Math.round(o.price * 0.75) : o.price, status: o.status, buyer: o.seller === pid || o.buyer === pid ? o.buyer : undefined })) },
     bankrupt: (g.bankrupt || []).filter(x => x.status !== 'abgelehnt'),
     final: g.status === 'ended' ? g.final : null, property: g.status === 'running' && pid === g.hostId ? (g.property || {}) : null,
@@ -603,27 +609,37 @@ const actions = {
   // ---- Rollenfähigkeiten (einmal pro eigener Runde / pro Spiel) ----
   investorPeek(g, me) {
     if (me.role !== 'investor') throw new Err('Nur der Investor', 403); if (g.status !== 'running') throw new Err('Spiel läuft nicht'); useAbility(g, me, 'peek');
-    const c = prepDeck(stocksOf(g)); addSecret(g, me.id, `Nächste Aktien-Ereigniskarte: ${c.t} – ${describe(c)}`);
+    const c = prepDeck(stocksOf(g)); if (!readable(c) || Math.random() < 0.3) return addSecret(g, me.id, 'Nächste Aktien-Ereigniskarte: Die Lage ist unklar – kein belastbarer Hinweis (Startups lassen sich ohnehin nicht einsehen).');
+    addSecret(g, me.id, `Nächste Aktien-Ereigniskarte: ${c.t} – ${describe(c)}`);
   },
   investorFree(g, me) {
     if (me.role !== 'investor') throw new Err('Nur der Investor', 403); if (g.status !== 'running') throw new Err('Spiel läuft nicht'); useAbility(g, me, 'free'); (g.freeSell ||= {})[me.id] = true;
   },
   investorInfo(g, me, b) {
     if (me.role !== 'investor') throw new Err('Nur der Investor', 403); if (g.status !== 'running') throw new Err('Spiel läuft nicht');
-    if (b.co === 'market') { useAbility(g, me, 'info', true); const st0 = stocksOf(g); prepDeck(st0); const rest = st0.deck.map(i => CARDS[i]);
+    if (b.co === 'market') { useAbility(g, me, 'info', true); const st0 = stocksOf(g); prepDeck(st0); const rest = st0.deck.map(i => CARDS[i]).filter(readable);
       addSecret(g, me.id, `Marktstimmung: noch ${rest.length} Karten im Stapel – ${rest.filter(c => c.pct > 0 || c.div).length} positive, ${rest.filter(c => c.pct < 0).length} negative. Gesamtmarkt: ${rest.filter(c => c.all).map(describe).join('; ') || 'keine Karte'}`); return; }
-    if (!COMPANIES.some(c => c[0] === b.co)) throw new Err('Unbekanntes Unternehmen'); useAbility(g, me, 'info', true);
+    if (!COMPANIES.some(c => c[0] === b.co)) throw new Err('Unbekanntes Unternehmen'); if (isStartup(b.co)) throw new Err('Startups lassen sich nicht analysieren – zu unberechenbar'); useAbility(g, me, 'info', true);
     const st = stocksOf(g); prepDeck(st); const rest = st.deck.map(i => CARDS[i]).filter(c => c.all || c.co === b.co);
     addSecret(g, me.id, `Firmeninfo ${coName(b.co)}: Kurs ${st.prices[b.co]} G. Noch im Kartenstapel (${st.deck.length} Karten): ${rest.length ? rest.map(c => `${c.t} (${describe(c)})`).join('; ') : 'nichts'}`);
   },
   journalistHint(g, me) {
     if (me.role !== 'journalist') throw new Err('Nur der Journalist', 403); if (g.status !== 'running') throw new Err('Spiel läuft nicht'); useAbility(g, me, 'hint');
-    const c = prepDeck(stocksOf(g)); addSecret(g, me.id, `Hinweis: Die nächste Aktien-Ereigniskarte betrifft ${c.all ? 'den Gesamtmarkt' : coName(c.co)} (${c.div ? 'Dividende' : 'Kursänderung'}).`);
+    const c = prepDeck(stocksOf(g)); if (!readable(c)) return addSecret(g, me.id, 'Hinweis: Zur nächsten Aktien-Ereigniskarte ist nichts Verlässliches zu erfahren.'); addSecret(g, me.id, `Hinweis: Die nächste Aktien-Ereigniskarte betrifft ${c.all ? 'den Gesamtmarkt' : coName(c.co)} (${c.div ? 'Dividende' : 'Kursänderung'}).`);
+  },
+  journalistResearch(g, me, b) { // Recherche: drei zufällige, überprüfbare Fakten über einen Spieler (nichts Privates wie Kontostand oder Schwarzmarkt)
+    if (me.role !== 'journalist') throw new Err('Nur der Journalist', 403); if (g.status !== 'running') throw new Err('Spiel läuft nicht'); const t = g.players.find(p => p.id === b.targetId); if (!t || t.id === me.id) throw new Err('Ungültiges Ziel');
+    useAbility(g, me, 'research'); const F = [], cs = (g.cases || []).filter(c => c.plaintiff === t.id || c.defendant === t.id), ks = (g.contracts || []).filter(c => c.parties.includes(t.id) && c.status !== 'abgelehnt');
+    if (cs.length) F.push(`Gerichtsakten: ${cs.filter(c => c.plaintiff === t.id).length}× Kläger, ${cs.filter(c => c.defendant === t.id).length}× Beklagter, ${cs.filter(c => c.defendant === t.id && c.verdict && c.verdict.type !== 'Freispruch').length}× verurteilt`);
+    if (ks.length) F.push(`Verträge: ${ks.length} (Partner: ${[...new Set(ks.flatMap(k => k.parties).filter(p => p !== t.id).map(p => pname(g, p)))].join(', ') || '–'})`);
+    const hs = Object.entries((g.hold || {})[t.id] || {}).filter(([, n]) => n > 0).sort((a, b2) => b2[1] - a[1]); if (hs.length) F.push(`Größte Aktienposition: ${hs[0][1]}× ${coName(hs[0][0])}`); else F.push('Hält derzeit keine Aktien');
+    const pf = (g.fines || []).filter(f => f.target === t.id).length; F.push(pf ? `Polizeistrafen: ${pf}` : 'Keine Polizeistrafen');
+    addSecret(g, me.id, `Recherche ${t.name}: ${shuffle(F).slice(0, 3).join(' · ')}`);
   },
   journalistPublish(g, me, b) {
     if (me.role !== 'journalist') throw new Err('Nur der Journalist', 403);
     const sec = ((g.secrets || {})[me.id] || []).find(x => x.id === b.secretId); if (!sec) throw new Err('Information nicht gefunden');
-    useAbility(g, me, 'publish', true); news(g, `📰 Exklusiv vom Journalisten: ${sec.text}`);
+    useAbility(g, me, 'publish'); news(g, `📰 Exklusiv vom Journalisten: ${sec.text}`);
   },
   // ---- Bürgermeister: Gesetze & Abstimmung ----
   lawPropose(g, me, b) {
@@ -709,13 +725,14 @@ const actions = {
   courtClose(g, me, b) { // Anhörung beenden → Jury aus zwei unbeteiligten Spielern (VORSCHLAG); zu wenige → Spielleitung entscheidet
     if (me.id !== g.hostId) throw new Err('Nur der Spielleiter', 403); const c = (g.cases || []).find(x => x.id === b.caseId && x.status === 'verhandlung'); if (!c) throw new Err('Kein laufendes Verfahren');
     const el = shuffle(g.players.filter(p => ![c.plaintiff, c.defendant, g.hostId].includes(p.id) && p.role !== 'polizeichef' && !c.lawyers.some(l => l.accepted && l.pid === p.id)).map(p => p.id));
-    if (el.length >= 2) { c.jurors = el.slice(0, 2); c.pool = el.slice(2); c.status = 'jury'; } else c.status = 'entscheidung';
+    if (el.length >= 2) { c.jurors = el.slice(0, 2); c.pool = el.slice(2); c.status = 'jury'; c.votes = {}; c.voters = [...c.jurors.map(p => ({ pid: p, w: 1, kind: 'Geschworener' })), ...([c.plaintiff, c.defendant].includes(g.hostId) ? [] : [{ pid: g.hostId, w: HOST_W, kind: 'Spielleitung' }]), ...c.lawyers.filter(l => l.accepted).map(l => ({ pid: l.pid, w: LAWYER_W, kind: 'Anwalt', side: l.side }))]; } else c.status = 'entscheidung';
   },
-  courtVote(g, me, b) {
-    const c = (g.cases || []).find(x => x.id === b.caseId && x.status === 'jury' && x.jurors.includes(me.id)); if (!c) throw new Err('Du bist kein Geschworener in diesem Fall', 403);
+  courtVote(g, me, b) { // gewichtete Abstimmung: Geschworene 1, Spielleitung und Anwälte je 1,5 (ein Anwalt „erkauft“ sich also Gewicht)
+    const c = (g.cases || []).find(x => x.id === b.caseId && x.status === 'jury' && voterList(x).some(v => v.pid === me.id)); if (!c) throw new Err('Du stimmst in diesem Fall nicht mit ab', 403);
     if (c.votes[me.id]) throw new Err('Du hast schon abgestimmt'); if (!validVerdict(c, b.verdict)) throw new Err('Ungültiges Urteil'); c.votes[me.id] = b.verdict;
-    if (!c.jurors.every(j => c.votes[j])) return; const tally = {}; Object.values(c.votes).forEach(v => tally[v] = (tally[v] || 0) + 1); const win = Object.keys(tally).find(v => tally[v] >= 2);
-    if (win) return execVerdict(g, c, win); if (c.jurors.length === 2 && c.pool.length) { c.jurors.push(c.pool[0]); return; } c.status = 'entscheidung';
+    const vs = voterList(c); if (!vs.every(v => c.votes[v.pid])) return; const tally = {}; vs.forEach(v => tally[c.votes[v.pid]] = (tally[c.votes[v.pid]] || 0) + v.w);
+    const top = Object.entries(tally).sort((a, b2) => b2[1] - a[1]); if (top.length === 1 || top[0][1] > top[1][1]) return execVerdict(g, c, top[0][0]);
+    if (c.pool.length) { const j = c.pool.shift(); c.jurors.push(j); vs.push({ pid: j, w: 1, kind: 'Geschworener' }); return; } c.status = 'entscheidung'; // Gleichstand ohne weitere Geschworene → Spielleitung entscheidet
   },
   courtDecide(g, me, b) {
     if (me.id !== g.hostId) throw new Err('Nur der Spielleiter', 403); const c = (g.cases || []).find(x => x.id === b.caseId && x.status === 'entscheidung'); if (!c) throw new Err('Fall wartet nicht auf die Spielleitung');
@@ -725,7 +742,22 @@ const actions = {
     if (me.role !== 'polizeichef') throw new Err('Nur der Polizeichef', 403); const t = g.players.find(p => p.id === b.targetId); if (!t || t.id === me.id) throw new Err('Ungültiges Ziel');
     const reason = txt(b.reason, 100); if (!reason) throw new Err('Begründung ist Pflicht (keine willkürlichen Untersuchungen)'); useAbility(g, me, 'investigate');
     const rows = g.log.filter(l => l.from === t.id || l.to === t.id).slice(-12).map(l => `${l.type} ${l.amt} ${l.cur} (${pname(g, l.from)} → ${pname(g, l.to)})`);
-    addSecret(g, me.id, `Ermittlung gegen ${t.name} (${reason}): ${rows.join(' | ') || 'keine Buchungen'}`);
+    addSecret(g, me.id, `Ermittlung gegen ${t.name} (${reason}): ${rows.join(' | ') || 'keine Buchungen'}`, { target: t.id });
+  },
+  policeFine(g, me, b) { // Strafen bis 200 G darf der Polizeichef selbst verhängen – nur nach Katalog und mit Ermittlungsergebnis (keine Willkür)
+    if (me.role !== 'polizeichef') throw new Err('Nur der Polizeichef', 403); if (g.status !== 'running') throw new Err('Spiel läuft nicht');
+    const t = g.players.find(p => p.id === b.targetId); if (!t || t.id === me.id) throw new Err('Ungültiges Ziel'); if (!(b.category in CASE_CATS)) throw new Err('Bitte eine Kategorie wählen');
+    const amt = CASE_CATS[b.category]; if (amt > POLICE_MAX) throw new Err(`Strafen über ${POLICE_MAX} G muss das Gericht verhängen – bitte dort einreichen`);
+    const sec = ((g.secrets || {})[me.id] || []).find(x => x.id === b.secretId && x.target === t.id); if (!sec) throw new Err('Eine Strafe braucht ein Ermittlungsergebnis zu genau diesem Spieler'); if (sec.fined) throw new Err('Zu diesem Ermittlungsergebnis gibt es schon eine Strafe');
+    const reason = txt(b.reason, 120); if (!reason) throw new Err('Begründung ist Pflicht'); useAbility(g, me, 'fine'); sec.fined = true;
+    g.accounts[t.id].G -= amt; parkOf(g).G += amt; (g.fines ||= []).push({ id: rid(3), by: me.id, target: t.id, cat: b.category, amt, reason, t: Date.now(), secret: sec.text, objected: false });
+    g.log.push({ t: Date.now(), type: 'polizeistrafe', from: t.id, to: null, cur: 'G', amt, note: `${b.category} · ${reason}` });
+    news(g, `🚔 Polizeistrafe: ${t.name} zahlt ${amt} G (${b.category}) – ${reason}`);
+  },
+  fineObject(g, me, b) { // Einspruch → Gericht prüft; bei Freispruch wird die Strafe zurückgebucht
+    const f = (g.fines || []).find(x => x.id === b.fineId && x.target === me.id); if (!f) throw new Err('Strafe nicht gefunden'); if (f.objected) throw new Err('Einspruch schon eingelegt');
+    f.objected = true; const no = (g.caseNo = (g.caseNo || 0) + 1);
+    (g.cases ||= []).push({ id: rid(3), no, plaintiff: f.by, defendant: me.id, category: f.cat, desc: `Einspruch gegen Polizeistrafe (${f.amt} G): ${f.reason}`, amount: 0, contractId: null, status: 'eingereicht', lawyers: [], evidence: [{ id: rid(3), by: f.by, who: 'Polizeichef', kind: 'ermittlung', text: f.secret, t: Date.now() }], jurors: [], votes: {}, t: Date.now(), fineId: f.id });
   },
   // ---- Schwarzmarkt (Inhalte privat, Transaktionen dokumentiert) ----
   bmOffer(g, me, b) {
