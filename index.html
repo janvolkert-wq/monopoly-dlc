@@ -550,6 +550,31 @@ function lobby() {
     '⚠ ACHTUNG – bist du dir sicher?\n\nDer Spielleiter muss die Rollen eventuell neu verteilen. Du musst dem Spiel danach mit Code oder Link erneut beitreten.'], 'VERLASSEN', async () => { await act('leave'); clearSession(); }) }, 'Lobby verlassen'));
 }
 
+// ---- Rollenkarten (nur Anzeige, ändert keine Regeln) ----
+const ROLE_HELP = {
+  bankdirektor: { who: 'führt die Bank, bestätigt LOS und Kredite.', job: 'Du führst die Bank und hältst das Geld im Spiel am Laufen.', can: ['LOS-Meldungen der anderen bestätigen oder ablehnen', 'Kreditanträge annehmen und einmal Zahlungsaufschub gewähren', 'Aus der Bankreserve auszahlen oder einziehen (immer mit Begründung)', 'Als Einziger aus der Frei-Parken-Kasse auszahlen'], tip: ['Alles, was dich selbst betrifft (dein LOS, dein Kredit, Auszahlung an dich), gibt der Polizeichef frei, ohne Polizeichef der Spielleiter.', 'Du siehst die Buchungen aller, aber nicht Börse, Casino und Immobilien.'] },
+  polizeichef: { who: 'ermittelt, verhängt kleine Strafen, gibt große Auszahlungen frei.', job: 'Du sorgst für Ordnung und kontrollierst die Mächtigen.', can: ['Einmal pro Runde eine Untersuchung mit Begründung (letzte Buchungen eines Spielers)', 'Mit Ermittlungsergebnis selbst strafen, bis 200 G nach Katalog, einmal pro Runde', 'Ermittlungsergebnisse als Beweis vor Gericht vorlegen', 'Große Casino-Auszahlungen und alles in eigener Sache des Bankdirektors freigeben'], tip: ['Strafen ab 300 G gehen nur übers Gericht.', 'Bestrafte können Einspruch einlegen. Bei Freispruch wird zurückgebucht.', 'Du kommst nie in die Jury.'] },
+  buergermeister: { who: 'stellt Gesetze zur Abstimmung.', job: 'Du machst die Gesetze der Stadt.', can: ['Einmal pro Runde ein Gesetz zur Abstimmung stellen', 'Einmal pro Spiel ein Förderprogramm vorschlagen (100 G für jeden aus der Bank)', 'Die Abstimmung beenden, sobald mehr als die Hälfte abgestimmt hat'], tip: ['Alle stimmen mit ab, auch du. Ohne Mehrheit kein Gesetz.'] },
+  journalist: { who: 'recherchiert über Spieler und veröffentlicht Infos.', job: 'Du deckst auf, was andere lieber verbergen.', can: ['Einmal pro Runde über einen Spieler recherchieren (3 überprüfbare Fakten)', 'Einmal pro Runde einen Hinweis zur nächsten Aktienkarte bekommen', 'Einmal pro Runde eine deiner geheimen Infos öffentlich machen'], tip: ['Kontostände und Schwarzmarkt-Geschäfte findest du nie heraus.'] },
+  makler: { who: 'kauft, vermietet und verkauft Immobilien.', job: 'Du handelst mit Immobilien und lebst von Mieten.', can: ['Im Reiter Immobilien Häuser kaufen (bis zu 6)', 'Vermieten: 4 % vom Wert pro LOS', 'Renovieren, ausbauen und wieder verkaufen', 'Bei Verträgen anderer als Makler Provision kassieren'], tip: ['Kauf kostet 3 % Steuer, Verkauf 5 %.', 'Vermieten nutzt das Haus ab, unter 30 % Zustand geht es nicht mehr.', 'Die Lage eines Hauses siehst du erst nach dem Kauf.'] },
+  casino: { who: 'betreibt das Casino und verwaltet die P-Kasse.', job: 'Dir gehört das Casino, und das Casino gewinnt meistens.', can: ['Das Casino-Konto in P verwalten (nur du siehst es)', 'P ein- und auszahlen', 'Am Automaten Fortuna Fruits verdienen'], tip: ['Gehalt je nach Casino-Kasse: 500 G, ab 30.000 P 700 G, ab 50.000 P 1.000 G, im Minus nur 20 G.', 'Auszahlungen über 1.000 P und an dich selbst gibt der Polizeichef frei (ohne Polizeichef der Spielleiter).', 'Beim Umtausch von P gehen 2 % ans Casino.'] },
+  anwalt: { who: 'vertritt Spieler vor Gericht gegen Honorar.', job: 'Du vertrittst Spieler vor Gericht, gegen Honorar.', can: ['Mandatsanfragen annehmen oder ablehnen', 'Beim Annehmen bekommst du das vereinbarte Honorar', 'Als Geschworener zählt deine Stimme 1,5-fach'], tip: ['Solange du in einem Fall eine Anfrage hast, kommst du dort nicht in die Jury.'] },
+  investor: { who: 'blickt bei der Börse hinter die Kulissen.', job: 'Du kennst die Börse besser als alle anderen.', can: ['Einmal pro Runde die nächste Aktienkarte ansehen (manchmal unklar)', 'Einmal pro Runde einen Handel ohne Gebühr', 'Einmal pro Spiel eine Firmeninfo oder die Marktstimmung'], tip: ['Startups (NeoLabs, RocketGreen) kannst du nicht einsehen.'] },
+  normal: { who: 'hat keine Sonderrolle, zieht Karrierekarten.', job: 'Du hast keine Sonderrolle, dafür eine Karriere.', can: ['Einmal pro Runde eine Karrierekarte ziehen', 'Karten bringen Prämien oder ein dauerhaft höheres Gehalt'], tip: ['Dein Gehalt kann über die 200 G hinaus wachsen.'] },
+};
+const ROLE_ALL = ['Alle können überweisen, Währung tauschen, Aktien handeln, Verträge schließen, am Schwarzmarkt handeln und vor Gericht klagen.', 'Wer am Ende das höchste Gesamtvermögen hat, gewinnt.'];
+let RK_OPEN = false;
+document.head.append(el('style', {}, '.rk summary{display:flex;white-space:nowrap;justify-content:space-between;align-items:center;gap:8px;cursor:pointer;list-style:none}.rk summary::-webkit-details-marker{display:none}.rk[open] summary{margin-bottom:8px}.rk-s{white-space:nowrap;font-size:.88rem}.rk-job{color:var(--ac);margin:4px 0 8px}.rk-h{font-size:.85rem;color:var(--mu);margin-top:8px}.rk ul{margin:4px 0 0;padding-left:18px;color:var(--tx);font-size:.93rem}.rk li{margin:2px 0}'));
+function roleCard(st, me) {
+  const k = me.role, h = ROLE_HELP[/^normal/.test(k) ? 'normal' : k]; if (!h) return null;
+  const li = (t, x) => el('div', { class: 'rk-h' }, t, el('ul', {}, x.map(y => el('li', {}, y)))), sal = st.roles[k].salary;
+  const others = st.players.filter(p => p.id !== me.id && ROLE_HELP[/^normal/.test(p.role) ? 'normal' : p.role]);
+  return el('details', { class: 'card rk', open: RK_OPEN, ontoggle: e => { RK_OPEN = e.target.open; } },
+    el('summary', {}, el('span', {}, '🪪 ', el('b', {}, st.roles[k].name)), el('span', { class: 'mu rk-s' }, `${fmt(sal)} G/LOS · Infos ▾`)),
+    el('div', { class: 'rk-job' }, h.job), li('Das kannst du', h.can), li('Gut zu wissen', h.tip), li('Für alle', ROLE_ALL),
+    others.length ? el('div', { class: 'rk-h' }, 'Die anderen am Tisch', el('ul', {}, others.map(p => el('li', {}, el('b', {}, `${p.name} (${st.roles[p.role].name}) `), ROLE_HELP[/^normal/.test(p.role) ? 'normal' : p.role].who)))) : '');
+}
+
 function game() {
   const st = S.st, root = $('#app'), me = st.players.find(p => p.id === st.me), r = st.roles[me.role]; let a = root; const secs = {}, sec = k => (a = secs[k] = el('div'), a.dataset.sec = k, a), bar = el('div', { class: 'tabs' });
   switcher(a);
@@ -563,6 +588,7 @@ function game() {
   { // ---- Kontokarte im Vordergrund ----
     const cd = st.card, w = st.wealth, nx = cd.next;
     a.append(cardEl({ tier: cd.tier, name: me.name, role: r.name, G: ac.G, D: ac.D, P: ac.P, rnd: st.rnd, seed: st.me, count: true }));
+    { const rk = roleCard(st, me); if (rk) a.append(rk); }
     const wc = el('div', { class: 'card' }, el('div', { class: 'row wl' }, el('div', {}, el('div', { class: 'mu' }, 'Gesamtvermögen'), el('div', { class: 'wbig' }, fmt(w.total) + ' G')), el('div', { style: 'text-align:right;flex:0 0 auto' }, cd.tier ? tierChip(cd.tier) : el('span', { class: 'tchip t-none' }, 'STARTER'))));
     wc.append(el('div', { class: 'wparts' }, [['Konto', w.G + w.D + w.P], ['Aktien', w.stocks], ['Grundstücke', w.property], ['Schulden', -w.debt]].filter(([k, v]) => k === 'Konto' || v).map(([k, v]) => el('span', { class: 'wp' }, k + ' ', el('b', {}, fmt(v))))));
     if (nx) { const pc = Math.max(2, Math.min(100, (w.total - nx.from) / (nx.min - nx.from) * 100)); wc.append(el('div', { class: 'pbar to-' + nx.id }, el('i', { style: `width:${pc.toFixed(1)}%` })), el('div', { class: 'mu', style: 'margin-top:6px' }, `Noch ${fmt(nx.missing)} G bis zur ${nx.name} (ab ${fmt(nx.min)} G Gesamtvermögen)`)); }
