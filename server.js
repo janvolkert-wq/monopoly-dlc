@@ -148,7 +148,7 @@ function resolveVote(g) {
 }
 const pname = (g, id) => id ? (g.players.find(p => p.id === id)?.name || '?') : 'Bank';
 const roleOf = (g, pid) => g.players.find(p => p.id === pid)?.role;
-const involved = (g, c, pid) => pid === c.plaintiff || pid === c.defendant || pid === g.hostId || roleOf(g, pid) === 'polizeichef' || c.jurors.includes(pid) || c.lawyers.some(l => l.pid === pid && l.accepted);
+const involved = (g, c, pid) => pid === c.plaintiff || pid === c.defendant || pid === g.hostId || roleOf(g, pid) === 'polizeichef' || c.jurors.includes(pid) || c.lawyers.some(l => l.pid === pid);
 const validVerdict = (c, v) => VERDICTS.includes(v) && !((v === 'Rückzahlung' || v === 'Schadensersatz') && !c.amount);
 function execVerdict(g, c, v) {
   const amt = c.fineId ? 0 : v === 'Geldstrafe' ? CASE_CATS[c.category] : (v === 'Rückzahlung' || v === 'Schadensersatz') ? c.amount : 0; // negative Kontostände sind laut Regeln erlaubt
@@ -724,7 +724,7 @@ const actions = {
   },
   courtClose(g, me, b) { // Anhörung beenden → Jury aus zwei unbeteiligten Spielern (VORSCHLAG); zu wenige → Spielleitung entscheidet
     if (me.id !== g.hostId) throw new Err('Nur der Spielleiter', 403); const c = (g.cases || []).find(x => x.id === b.caseId && x.status === 'verhandlung'); if (!c) throw new Err('Kein laufendes Verfahren');
-    const el = shuffle(g.players.filter(p => ![c.plaintiff, c.defendant, g.hostId].includes(p.id) && p.role !== 'polizeichef' && !c.lawyers.some(l => l.accepted && l.pid === p.id)).map(p => p.id));
+    const el = shuffle(g.players.filter(p => ![c.plaintiff, c.defendant, g.hostId].includes(p.id) && p.role !== 'polizeichef' && !c.lawyers.some(l => l.pid === p.id)).map(p => p.id));
     if (el.length >= 2) { c.jurors = el.slice(0, 2); c.pool = el.slice(2); c.status = 'jury'; c.votes = {}; c.voters = [...c.jurors.map(p => ({ pid: p, w: 1, kind: 'Geschworener' })), ...([c.plaintiff, c.defendant].includes(g.hostId) ? [] : [{ pid: g.hostId, w: HOST_W, kind: 'Spielleitung' }]), ...c.lawyers.filter(l => l.accepted).map(l => ({ pid: l.pid, w: LAWYER_W, kind: 'Anwalt', side: l.side }))]; } else c.status = 'entscheidung';
   },
   courtVote(g, me, b) { // gewichtete Abstimmung: Geschworene 1, Spielleitung und Anwälte je 1,5 (ein Anwalt „erkauft“ sich also Gewicht)
