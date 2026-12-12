@@ -371,7 +371,7 @@ function view(g, pid) {
     parking: g.status === 'running' ? (g.freepark || { G: 0 }).G : 0,
     payouts: (g.payouts || []).filter(r => r.pid === pid || approverId(g, r.pid) === pid).map(r => ({ id: r.id, pid: r.pid, source: r.source, amount: r.amount, note: r.note, canDecide: approverId(g, r.pid) === pid })),
     bank: me?.role === 'bankdirektor' ? g.bank : null,
-    log: g.status === 'running' && me ? g.log.filter(l => (me.role === 'bankdirektor' && !['aktienkauf', 'aktienverkauf', 'dividende', 'automat_einsatz', 'automat_gewinn', 'casino_auszahlung', 'immobilien', 'immobilienkauf', 'immobilienverkauf'].includes(l.type)) || l.from === pid || l.to === pid).slice(-60).reverse().map(l => l.privNote && l.from !== pid && l.to !== pid ? { ...l, privNote: undefined } : l) : [],
+    log: g.status === 'running' && me ? g.log.filter(l => (me.role === 'bankdirektor' && !['aktienkauf', 'aktienverkauf', 'dividende', 'automat_einsatz', 'automat_gewinn', 'casino_auszahlung', 'casino_einzahlung', 'immobilien', 'immobilienkauf', 'immobilienverkauf'].includes(l.type)) || l.from === pid || l.to === pid).slice(-60).reverse().map(l => l.privNote && l.from !== pid && l.to !== pid ? { ...l, privNote: undefined } : l) : [],
     roles: Object.fromEntries(Object.entries(ROLES).map(([k, v]) => [k, { name: v[0], salary: v[1] }])),
   };
 }
@@ -409,6 +409,12 @@ function casinoPay(g, c, p, amt, note, by) {
   c.P -= amt; g.accounts[p.id].P += amt; c.log.push({ t: Date.now(), type: 'auszahlung', amt, note: `an ${p.name}${note ? ' · ' + note : ''}${by ? ' · freigegeben' : ''}` }); c.log = c.log.slice(-200);
   g.log.push({ t: Date.now(), type: 'casino_auszahlung', from: null, to: p.id, cur: 'P', amt, note: 'Casino' + (note ? ' · ' + note : '') });
   if (amt > CASINO_BIG) news(g, `🎰 CASINO-AUSZAHLUNG: ${amt} P an ${p.name}!`, true);
+}
+function casinoPlayerDeposit(g, me, b) { // jeder Spieler darf P aufs Casino-Konto einzahlen (z. B. um am Tisch echte Chips zu bekommen)
+  if (g.status !== 'running') throw new Err('Spiel läuft nicht'); if (!g.players.some(p => p.role === 'casino')) throw new Err('Es gibt keinen Casino-Besitzer');
+  const amt = Number(b.amount); if (!Number.isInteger(amt) || amt < 1 || amt > 1e7) throw new Err('Ungültiger Betrag'); if (g.accounts[me.id].P < amt) throw new Err('Nicht genug P auf deinem Konto');
+  const c = casinoOf(g); g.accounts[me.id].P -= amt; c.P += amt; c.log.push({ t: Date.now(), type: 'einzahlung', amt, note: `Einzahlung von ${me.name}` }); c.log = c.log.slice(-200);
+  g.log.push({ t: Date.now(), type: 'casino_einzahlung', from: me.id, to: null, cur: 'P', amt, note: 'ans Casino' });
 }
 function approverId(g, reqPid) { // Bankdirektor bestätigt; seine eigenen Angelegenheiten bestätigt der Polizeichef
   const bank = g.players.find(p => p.role === 'bankdirektor');
@@ -508,7 +514,7 @@ const actions = {
     if (g.status !== 'running') throw new Err('Spiel läuft nicht');
     const to = g.players.find(p => p.id === b.to), amt = Number(b.amount);
     if (!to || to.id === me.id) throw new Err('Ungültiger Empfänger');
-    if (!['G', 'D'].includes(b.cur)) throw new Err('Nur G und D können überwiesen werden');
+    if (!['G', 'D', 'P'].includes(b.cur)) throw new Err('Nur G, D und P können überwiesen werden');
     if (!Number.isInteger(amt) || amt <= 0 || amt > 1e7) throw new Err('Ungültiger Betrag');
     if (g.accounts[me.id][b.cur] < amt) throw new Err(`Nicht genug ${b.cur}`);
     const priv0 = !!b.private && b.cur === 'D'; if (priv0 && (g.market || {}).closed) throw new Err('Der Schwarzmarkt ist gerade geschlossen');
@@ -530,7 +536,7 @@ const actions = {
   },
   // ---- Casino-Konto (nur der Casino-Besitzer sieht und steuert es) ----
   casinoDeposit(g, me, b) {
-    if (me.role !== 'casino') throw new Err('Nur der Casino-Besitzer', 403); const amt = Number(b.amount); if (!Number.isInteger(amt) || amt < 1 || amt > 1e7) throw new Err('Ungültiger Betrag');
+    if (me.role !== 'casino') return casinoPlayerDeposit(g, me, b); const amt = Number(b.amount); if (!Number.isInteger(amt) || amt < 1 || amt > 1e7) throw new Err('Ungültiger Betrag');
     if (g.accounts[me.id].P < amt) throw new Err('Nicht genug P auf deinem Konto'); const c = casinoOf(g);
     g.accounts[me.id].P -= amt; c.P += amt; c.log.push({ t: Date.now(), type: 'einzahlung', amt, note: 'Einzahlung vom eigenen Konto' }); c.log = c.log.slice(-200);
   },
@@ -912,7 +918,7 @@ setInterval(() => { const now = Date.now(); for (const [k, h] of hits) if (now -
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x'), parts = url.pathname.split('/').filter(Boolean), ip = clientIp(req);
   res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('X-Frame-Options', 'DENY'); res.setHeader('Referrer-Policy', 'no-referrer');
-  res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+  res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
   try {
     if (parts[0] === 'api') {
       const isEvents = parts[3] === 'events', isAction = parts[3] === 'action', isCreate = req.method === 'POST' && parts[1] === 'games' && parts.length === 2, isJoin = parts[3] === 'join' || parts[3] === 'preview';
