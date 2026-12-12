@@ -86,7 +86,10 @@ const addSecret = (g, pid, text, extra) => { ((g.secrets ||= {})[pid] ||= []).pu
 const HOST_W = 1.5, LAWYER_W = 1.5, POLICE_MAX = 200; // Stimmgewicht Spielleitung / Anwalt; höchste Strafe, die der Polizeichef allein verhängen darf
 const readable = c => !c.co || !isStartup(c.co); // Startups lassen sich nicht einsehen
 const voterList = c => c.voters || (c.voters = c.jurors.map(p => ({ pid: p, w: 1, kind: 'Geschworener' })));
-function prepDeck(st) { st.deck = st.deck.filter(i => i < CARDS.length); if (!st.deck.length) st.deck = shuffle(CARDS.map((_, i) => i)); return CARDS[st.deck[st.deck.length - 1]]; }
+function startupPick() { // neuer Stapel: normale Karten immer; Startup-Karten nur zufällig (große Sprünge ab +120 % zu 35 %, alle anderen zu 60 %) – ein Boom ist möglich, aber nicht in jedem Durchgang sicher
+  return CARDS.map((c, i) => i).filter(i => { const c = CARDS[i]; return !(c.co && isStartup(c.co)) || Math.random() < (c.pct >= 120 ? .35 : .6); });
+}
+function prepDeck(st) { st.deck = st.deck.filter(i => i < CARDS.length); if (!st.deck.length) st.deck = shuffle(startupPick()); return CARDS[st.deck[st.deck.length - 1]]; }
 const coName = id => COMPANIES.find(x => x[0] === id)[1];
 const describe = c => c.calm ? 'Ruhiger Handel – die Kurse bewegen sich kaum' : c.pct ? `${c.all ? 'Alle Aktien' : coName(c.co)} ${c.pct > 0 ? '+' : ''}${c.pct} %` : `${coName(c.co)}: ${c.div} % Dividende vom Kurs pro Aktie`;
 function activeLaws(g) {
@@ -149,7 +152,12 @@ function resolveVote(g) {
 }
 const pname = (g, id) => id ? (g.players.find(p => p.id === id)?.name || '?') : 'Bank';
 const roleOf = (g, pid) => g.players.find(p => p.id === pid)?.role;
-const involved = (g, c, pid) => pid === c.plaintiff || pid === c.defendant || pid === g.hostId || roleOf(g, pid) === 'polizeichef' || c.jurors.includes(pid) || c.lawyers.some(l => l.pid === pid);
+const deciderOf = (g, c) => { // Wer Verfahren eröffnet, die Jury startet und bei Patt entscheidet: die Spielleitung – außer sie ist selbst Kläger oder Beklagter
+  const party = id => id === c.plaintiff || id === c.defendant || (c.lawyers || []).some(l => l.pid === id);
+  if (!party(g.hostId)) return g.hostId; const pick = r => g.players.find(p => p.role === r && !party(p.id))?.id;
+  return pick('polizeichef') || pick('bankdirektor') || g.players.find(p => !party(p.id))?.id;
+};
+const involved = (g, c, pid) => pid === c.plaintiff || pid === c.defendant || pid === g.hostId || pid === deciderOf(g, c) || roleOf(g, pid) === 'polizeichef' || c.jurors.includes(pid) || c.lawyers.some(l => l.pid === pid);
 const validVerdict = (c, v) => VERDICTS.includes(v) && !((v === 'Rückzahlung' || v === 'Schadensersatz') && !c.amount);
 function execVerdict(g, c, v) {
   const amt = c.fineId ? 0 : v === 'Geldstrafe' ? CASE_CATS[c.category] : (v === 'Rückzahlung' || v === 'Schadensersatz') ? c.amount : 0; // negative Kontostände sind laut Regeln erlaubt
@@ -311,7 +319,7 @@ function marketTick(st, card) { // jede gezogene Aktienkarte = ein Börsenschrit
   for (const [id] of COMPANIES) {
     if (isStartup(id)) { // Startups: nur leichtes Zittern; große Bewegungen kommen ausschließlich über Karten
       let r = .02 * gauss(); if (Math.random() < .3) r *= .1; r = Math.max(-.05, Math.min(.05, r));
-      if (card && card.pct && (card.all || card.co === id)) r += card.pct / 100 * (card.all ? 1.5 : 1); // Marktkarten wirken verstärkt, Startup-Karten voll
+      if (card && card.pct && (card.all || card.co === id)) r += card.pct / 100 * (card.all ? 1.5 : rr(.35, 1.1)); // Marktkarten wirken verstärkt, Startup-Karten unterschiedlich stark (nie genau vorhersehbar)
       st.prices[id] = clampPrice(st, id, st.prices[id] * Math.max(.02, 1 + r)); continue;
     }
     const P = st.params[id], ratio = st.prices[id] / st.base[id];
@@ -364,7 +372,7 @@ function view(g, pid) {
     fines: (g.fines || []).filter(f => f.target === pid || f.by === pid).slice(-10).reverse().map(f => ({ id: f.id, by: f.by, target: f.target, cat: f.cat, amt: f.amt, reason: f.reason, objected: f.objected, refunded: !!f.refunded })), policeMax: POLICE_MAX,
     meta: { contractTypes: CONTRACT_TYPES, cats: CASE_CATS, verdicts: VERDICTS },
     contracts: (g.contracts || []).filter(c => c.parties.includes(pid)).slice(-20).reverse().map(c => ({ id: c.id, type: c.type, title: c.title, text: c.text, parties: c.parties.map(p => ({ pid: p, ok: !!c.accepted[p] })), amount: c.amount, payer: c.payer, payee: c.payee, broker: c.broker, status: c.status, ended: Object.keys(c.ended).length, myEnd: !!c.ended[pid], myOk: !!c.accepted[pid] })),
-    cases: (g.cases || []).filter(c => involved(g, c, pid)).slice(-15).reverse().map(c => ({ id: c.id, no: c.no, plaintiff: c.plaintiff, defendant: c.defendant, category: c.category, desc: c.desc, amount: c.amount, status: c.status, fine: CASE_CATS[c.category], lawyers: c.lawyers, evidence: c.evidence, verdict: c.verdict, isJuror: voterList(c).some(v => v.pid === pid), myW: (voterList(c).find(v => v.pid === pid) || {}).w, voters: c.status === 'jury' ? voterList(c).map(v => ({ pid: v.pid, w: v.w, kind: v.kind, done: !!c.votes[v.pid] })) : undefined, myVote: c.votes[pid], jurors: pid === g.hostId ? c.jurors : undefined, fineId: c.fineId, note: c.note })),
+    cases: (g.cases || []).filter(c => involved(g, c, pid)).slice(-15).reverse().map(c => ({ id: c.id, no: c.no, canDecide: deciderOf(g, c) === pid, plaintiff: c.plaintiff, defendant: c.defendant, category: c.category, desc: c.desc, amount: c.amount, status: c.status, fine: CASE_CATS[c.category], lawyers: c.lawyers, evidence: c.evidence, verdict: c.verdict, isJuror: voterList(c).some(v => v.pid === pid), myW: (voterList(c).find(v => v.pid === pid) || {}).w, voters: c.status === 'jury' ? voterList(c).map(v => ({ pid: v.pid, w: v.w, kind: v.kind, done: !!c.votes[v.pid] })) : undefined, myVote: c.votes[pid], jurors: pid === g.hostId ? c.jurors : undefined, fineId: c.fineId, note: c.note })),
     market: { closed: !!(g.market || {}).closed, boom: !!(g.market || {}).boom, offers: ((g.market || {}).offers || []).filter(o => o.status === 'offen' || o.seller === pid || o.buyer === pid).slice(-25).reverse().map(o => ({ id: o.id, seller: o.seller, title: o.title, price: (g.market || {}).boom ? Math.round(o.price * 0.75) : o.price, status: o.status, buyer: o.seller === pid || o.buyer === pid ? o.buyer : undefined })) },
     bankrupt: (g.bankrupt || []).filter(x => x.status !== 'abgelehnt'),
     final: g.status === 'ended' ? g.final : null, property: g.status === 'running' && pid === g.hostId ? (g.property || {}) : null,
@@ -425,7 +433,7 @@ const parkOf = g => (g.freepark ||= { G: 0 });
 function trade(g, me, b, buy) {
   if (g.status !== 'running') throw new Err('Spiel läuft nicht');
   const st = stocksOf(g), co = COMPANIES.find(c => c[0] === b.co), q = Number(b.qty);
-  if (!co) throw new Err('Unbekanntes Unternehmen'); if (!Number.isInteger(q) || q < 1 || q > 1000) throw new Err('Ungültige Stückzahl');
+  if (!co) throw new Err('Unbekanntes Unternehmen'); if (!Number.isInteger(q) || q < 1 || q > 1000000) throw new Err('Ungültige Stückzahl (bitte eine ganze Zahl ab 1)');
   const id = co[0], h = ((g.hold ||= {})[me.id] ||= {}), cb = ((g.cost ||= {})[me.id] ||= {}), price = st.prices[id], total = price * q, acc = g.accounts[me.id], free = (g.freeSell ||= {})[me.id], fts = !free && hasLaw(g, 'fts') ? FTS : 0;
   if (cb[id] == null) cb[id] = (h[id] || 0) * st.base[id]; // Einstandswert (ältere Bestände: Startkurs)
   const logFts = () => fts && g.log.push({ t: Date.now(), type: 'transaktionssteuer', from: me.id, to: null, cur: 'G', amt: fts, note: 'Finanztransaktionssteuer' });
@@ -434,10 +442,10 @@ function trade(g, me, b, buy) {
     const inv = lawRec(g, 'invest'); if (inv && !inv.paid[me.id]) { inv.paid[me.id] = true; bankMove(g, me.id, 'G', INVEST_BONUS, 'gesetz', 'Investitionsförderung'); }
     if (hasLaw(g, 'aufsicht')) news(g, `📋 Börsenaufsicht: ${me.name} kauft ${q} × ${co[1]} à ${price} G`); return; }
   const held = h[id] || 0; if (held < q) throw new Err('So viele Aktien besitzt du nicht'); if (free) delete g.freeSell[me.id];
-  const basis = Math.round(cb[id] * q / held), profit = total - basis, rate = free ? 0 : sellRate(g), fee = profit > 0 ? Math.round(profit * rate) : 0;
-  h[id] -= q; cb[id] = h[id] ? cb[id] - basis : 0; acc.G += total - fee - fts; (g.mkt ||= { G: 0 }).G -= total; g.bank.G += fts; parkOf(g).G += fee; // Verstecktes Marktkonto (g.mkt): nimmt Käufe auf, zahlt Verkäufe voll aus (darf ins Minus) – die Bankreserve bleibt unberührt, nur die Transaktionssteuer geht an die Bank
+  const basis = Math.round(cb[id] * q / held), profit = total - basis, rate = free ? 0 : sellRate(g), fee = profit > 0 ? Math.round(profit * rate) : 0, feeBank = Math.round(fee / 3); // Gewinnsteuer 30 %: ein Drittel (10 % des Gewinns) an die Bank, zwei Drittel (20 %) an Frei Parken
+  h[id] -= q; cb[id] = h[id] ? cb[id] - basis : 0; acc.G += total - fee - fts; (g.mkt ||= { G: 0 }).G -= total; g.bank.G += fts + feeBank; parkOf(g).G += fee - feeBank; // Verstecktes Marktkonto (g.mkt): nimmt Käufe auf, zahlt Verkäufe voll aus (darf ins Minus) – die Bankreserve bleibt unberührt, nur die Transaktionssteuer geht an die Bank
   g.log.push({ t: Date.now(), type: 'aktienverkauf', from: null, to: me.id, cur: 'G', amt: total - fee, note: `${q} × ${co[1]} à ${price} G (${profit >= 0 ? 'Gewinn' : 'Verlust'} ${Math.abs(profit)} G)${free ? ' · gebührenfrei' : ''}` }); logFts();
-  if (fee) g.log.push({ t: Date.now(), type: 'aktiengebühr', from: me.id, to: null, cur: 'G', amt: fee, note: `${Math.round(rate * 100)} % Gewinn → Frei Parken` });
+  if (fee) g.log.push({ t: Date.now(), type: 'aktiengebühr', from: me.id, to: null, cur: 'G', amt: fee, note: `${Math.round(rate * 100)} % Gewinn: ${feeBank} G → Bank, ${fee - feeBank} G → Frei Parken` });
   if (hasLaw(g, 'aufsicht')) news(g, `📋 Börsenaufsicht: ${me.name} verkauft ${q} × ${co[1]} à ${price} G`);
 }
 const actions = {
@@ -553,6 +561,7 @@ const actions = {
   slotSpin(g, me) {
     if (g.status !== 'running') throw new Err('Spiel läuft nicht'); const owner = g.players.find(p => p.role === 'casino'); if (!owner) throw new Err('Es gibt keinen Casino-Besitzer');
     if (me.id === owner.id) throw new Err('Der Casino-Besitzer darf nicht am eigenen Automaten spielen', 403);
+    const last = ((g.spins || {})[me.id] || {}).t || 0; if (Date.now() - last < 2500) throw new Err('Die Walzen drehen noch – kurz warten', 429); // gegen Mehrfach-Drehen durch schnelles Tippen
     const acc = g.accounts[me.id]; if (acc.P < SLOT_STAKE) throw new Err(`Du brauchst mindestens ${SLOT_STAKE} P`); const c = casinoOf(g), r = slotRoll();
     acc.P -= SLOT_STAKE; c.P += SLOT_STAKE; if (r.win) { acc.P += r.win; c.P -= r.win; } // Gewinne werden immer ausgezahlt, das Casino-Konto darf ins Minus
     g.log.push({ t: Date.now(), type: 'automat_einsatz', from: me.id, to: null, cur: 'P', amt: SLOT_STAKE, note: 'Fortuna Fruits' });
@@ -737,7 +746,7 @@ const actions = {
     (g.cases ||= []).push({ id: rid(3), no: (g.caseNo = (g.caseNo || 0) + 1), plaintiff: me.id, defendant: def.id, category: b.category, desc, amount, contractId: b.contractId || null, status: 'eingereicht', lawyers: [], evidence: [], jurors: [], votes: {}, t: Date.now() });
   },
   courtAdmit(g, me, b) { // Beschwerde bei der Spielleitung: nur sie lässt ein Verfahren zu
-    if (me.id !== g.hostId) throw new Err('Nur der Spielleiter', 403); const c = (g.cases || []).find(x => x.id === b.caseId && x.status === 'eingereicht'); if (!c) throw new Err('Fall nicht gefunden');
+    const c = (g.cases || []).find(x => x.id === b.caseId && x.status === 'eingereicht'); if (!c) throw new Err('Fall nicht gefunden'); if (me.id !== deciderOf(g, c)) throw new Err(me.id === g.hostId ? 'Du bist selbst an diesem Fall beteiligt – hier entscheidet ein Unbeteiligter (Polizeichef)' : 'Nur die Spielleitung', 403);
     if (!b.approve) { c.status = 'abgewiesen'; c.note = txt(b.note, 100) || 'Kein Gerichtsfall (z. B. schlechter Handel oder Meinungsverschiedenheit)'; return; }
     c.status = 'verhandlung'; const k = (g.contracts || []).find(x => x.id === c.contractId);
     if (k) c.evidence.push({ id: rid(3), by: null, kind: 'vertrag', text: `Vertrag „${k.title}“ (${k.type}): ${k.text}${k.amount ? ` · ${k.amount} G von ${pname(g, k.payer)} an ${pname(g, k.payee)}` : ''} · Partner: ${k.parties.map(p => pname(g, p)).join(', ')}`, t: Date.now() });
@@ -763,8 +772,8 @@ const actions = {
     g.accounts[l.client].G -= l.fee; g.accounts[me.id].G += l.fee; l.accepted = true; g.log.push({ t: Date.now(), type: 'anwaltsgebühr', from: l.client, to: me.id, cur: 'G', amt: l.fee, note: `Fall ${c.no}` });
   },
   courtClose(g, me, b) { // Anhörung beenden → Jury aus zwei unbeteiligten Spielern (VORSCHLAG); zu wenige → Spielleitung entscheidet
-    if (me.id !== g.hostId) throw new Err('Nur der Spielleiter', 403); const c = (g.cases || []).find(x => x.id === b.caseId && x.status === 'verhandlung'); if (!c) throw new Err('Kein laufendes Verfahren');
-    const el = shuffle(g.players.filter(p => ![c.plaintiff, c.defendant, g.hostId].includes(p.id) && p.role !== 'polizeichef' && !c.lawyers.some(l => l.pid === p.id)).map(p => p.id));
+    const c = (g.cases || []).find(x => x.id === b.caseId && x.status === 'verhandlung'); if (!c) throw new Err('Kein laufendes Verfahren'); if (me.id !== deciderOf(g, c)) throw new Err(me.id === g.hostId ? 'Du bist selbst an diesem Fall beteiligt – die Anhörung beendet ein Unbeteiligter (Polizeichef)' : 'Nur die Spielleitung', 403);
+    const dec = deciderOf(g, c), el = shuffle(g.players.filter(p => ![c.plaintiff, c.defendant, g.hostId, dec].includes(p.id) && p.role !== 'polizeichef' && !c.lawyers.some(l => l.pid === p.id)).map(p => p.id));
     if (el.length >= 2) { c.jurors = el.slice(0, 2); c.pool = el.slice(2); c.status = 'jury'; c.votes = {}; c.voters = [...c.jurors.map(p => ({ pid: p, w: 1, kind: 'Geschworener' })), ...([c.plaintiff, c.defendant].includes(g.hostId) ? [] : [{ pid: g.hostId, w: HOST_W, kind: 'Spielleitung' }]), ...c.lawyers.filter(l => l.accepted).map(l => ({ pid: l.pid, w: LAWYER_W, kind: 'Anwalt', side: l.side }))]; } else c.status = 'entscheidung';
   },
   courtVote(g, me, b) { // gewichtete Abstimmung: Geschworene 1, Spielleitung und Anwälte je 1,5 (ein Anwalt „erkauft“ sich also Gewicht)
@@ -775,7 +784,7 @@ const actions = {
     if (c.pool.length) { const j = c.pool.shift(); c.jurors.push(j); vs.push({ pid: j, w: 1, kind: 'Geschworener' }); return; } c.status = 'entscheidung'; // Gleichstand ohne weitere Geschworene → Spielleitung entscheidet
   },
   courtDecide(g, me, b) {
-    if (me.id !== g.hostId) throw new Err('Nur der Spielleiter', 403); const c = (g.cases || []).find(x => x.id === b.caseId && x.status === 'entscheidung'); if (!c) throw new Err('Fall wartet nicht auf die Spielleitung');
+    const c = (g.cases || []).find(x => x.id === b.caseId && x.status === 'entscheidung'); if (!c) throw new Err('Fall wartet nicht auf die Spielleitung'); if (me.id !== deciderOf(g, c)) throw new Err(me.id === g.hostId ? 'Du bist selbst an diesem Fall beteiligt – das Urteil fällt ein Unbeteiligter' : 'Nur die Spielleitung', 403);
     if (!validVerdict(c, b.verdict)) throw new Err('Ungültiges Urteil'); execVerdict(g, c, b.verdict);
   },
   policeInvestigate(g, me, b) { // eine Untersuchung pro Runde; Ergebnis nur für den Polizeichef, er legt es dem Gericht vor
