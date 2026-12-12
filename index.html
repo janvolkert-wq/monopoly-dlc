@@ -36,14 +36,43 @@ input[type=checkbox]{width:22px;height:22px;flex:0 0 auto;padding:0;accent-color
 .pl{padding:10px 0;border-top:1px solid var(--bd)}.pl:first-child{border:0}.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#556;margin-right:6px}.dot.on{background:#35d391;box-shadow:0 0 8px #35d391}
 .tag{font-size:.72rem;background:rgba(224,187,106,.18);color:#f0d283;border:1px solid rgba(224,187,106,.35);border-radius:99px;padding:1px 9px;margin-left:6px;font-weight:700}
 .tabs{display:flex;gap:6px;overflow-x:auto;margin:0;padding:2px 0 8px;scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}.tabs button{margin:0;flex:0 0 auto;padding:9px 13px;font-size:14px;border-radius:99px}
-.slot{background:linear-gradient(160deg,#1b0b2e,#0b1226);border:1px solid #b58cff;border-radius:18px;padding:14px;text-align:center;box-shadow:0 0 30px rgba(181,140,255,.25)}
-.slot h2{background:linear-gradient(90deg,#ffe9a0,#ff8fa3,#b58cff);-webkit-background-clip:text;background-clip:text;color:transparent;font-size:1.5rem;margin:0}
-.reels{display:flex;gap:6px;justify-content:center;margin:12px 0}
-.reel{width:56px;height:70px;border-radius:12px;background:#0a0716;border:2px solid #3b2a63;display:flex;align-items:center;justify-content:center;font-size:2rem;overflow:hidden}
-.reel.spin{animation:rblur .12s linear infinite;border-color:#b58cff}.reel.stop{animation:rstop .35s ease-out}
-.reel.hit{border-color:#ffd24a;box-shadow:0 0 18px #ffd24a,inset 0 0 12px rgba(255,210,74,.4);background:#2a1d05}
-@keyframes rblur{0%{transform:translateY(-6px)}50%{transform:translateY(6px)}100%{transform:translateY(-6px)}}
-@keyframes rstop{0%{transform:translateY(-30px);opacity:.3}60%{transform:translateY(5px)}100%{transform:none;opacity:1}}
+
+.mwrap{position:relative;width:min(340px,92vw);margin:0 auto;padding-right:26px}
+.mach{position:relative;border-radius:26px;padding:12px 12px 14px;background:linear-gradient(170deg,#3b1670 0%,#1a0b33 55%,#0e0620 100%);border:3px solid transparent;background-clip:padding-box;box-shadow:0 0 0 3px #c99a35,0 0 0 6px #6b4a10,0 22px 60px -10px rgba(0,0,0,.8),0 0 50px -10px rgba(181,140,255,.55),inset 0 2px 0 rgba(255,255,255,.18)}
+.m-mq{position:relative;margin:-2px -2px 10px;padding:10px 8px 8px;border-radius:16px;background:linear-gradient(180deg,#ffe9a0,#c99a35 55%,#8a6a22);box-shadow:inset 0 -3px 6px rgba(0,0,0,.35),0 4px 12px rgba(0,0,0,.4)}
+.m-mq b{display:block;text-align:center;font-weight:900;font-size:1.25rem;letter-spacing:.14em;color:#2a1250;text-shadow:0 1px 0 rgba(255,255,255,.5)}
+.m-mq small{display:block;text-align:center;font-size:.6rem;letter-spacing:.5em;color:#4b2a8a;font-weight:800}
+.bulbs{display:flex;justify-content:space-between;padding:0 4px}.bulbs i{width:9px;height:9px;border-radius:50%;background:#fff6c8;box-shadow:0 0 8px 2px #ffd24a;animation:bulb 1s steps(1) infinite}.bulbs i:nth-child(even){animation-delay:.5s}
+.mach.go .bulbs i{animation-duration:.25s}.mach.win .bulbs i{animation-duration:.12s;background:#fff}
+@keyframes bulb{50%{background:#7a5b1c;box-shadow:none}}
+.m-win{position:relative;padding:8px;border-radius:14px;background:#06030f;box-shadow:inset 0 0 0 3px #c99a35,inset 0 8px 18px rgba(0,0,0,.9)}
+.m-win::after{content:"";position:absolute;inset:0;border-radius:14px;pointer-events:none;background:linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,0) 38%,rgba(0,0,0,.28));z-index:3}
+.m-line{position:absolute;left:0;right:0;top:50%;height:2px;margin-top:-1px;background:rgba(255,60,90,.85);box-shadow:0 0 8px #ff3c5a;z-index:2;pointer-events:none}
+.m-line::before,.m-line::after{content:"";position:absolute;top:-5px;border:6px solid transparent}.m-line::before{left:-2px;border-left-color:#ff3c5a}.m-line::after{right:-2px;border-right-color:#ff3c5a}
+.reels{display:flex;gap:4px;justify-content:center;margin:0}
+.reel{position:relative;flex:1;max-width:54px;height:82px;border-radius:8px;background:linear-gradient(180deg,#e9e4f5,#fff 30%,#fff 70%,#cfc7e6);overflow:hidden;box-shadow:inset 0 0 10px rgba(0,0,0,.45);color:#000}
+.strip{display:flex;flex-direction:column}.strip>div{height:82px;flex:0 0 82px;display:flex;align-items:center;justify-content:center;font-size:2.1rem}
+.reel.spin .strip{animation:roll .32s linear infinite;filter:blur(2px)}
+.reel.stop .strip{animation:rstop .4s cubic-bezier(.2,1.4,.4,1)}
+.reel.hit{box-shadow:inset 0 0 0 3px #ffd24a,0 0 16px 2px #ffd24a;background:linear-gradient(180deg,#fff4c2,#fff 40%,#ffe58a);animation:hitp .5s ease-in-out infinite alternate}
+@keyframes roll{from{transform:translateY(0)}to{transform:translateY(-50%)}}
+@keyframes rstop{0%{transform:translateY(-40px)}100%{transform:none}}
+@keyframes hitp{to{transform:scale(1.06)}}
+.m-lcd{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px}
+.m-lcd div{padding:5px 4px;border-radius:8px;background:#0a1a10;border:1px solid #1d5c35;text-align:center;box-shadow:inset 0 2px 6px rgba(0,0,0,.8)}
+.m-lcd small{display:block;font-size:.55rem;letter-spacing:.14em;color:#4fbf80}.m-lcd b{font-family:ui-monospace,Menlo,monospace;font-size:1.02rem;color:#6bff9e;text-shadow:0 0 8px rgba(107,255,158,.7)}
+.m-lcd .gw b{color:#ffd24a;text-shadow:0 0 8px rgba(255,210,74,.8)}
+.m-btn{display:block;width:100%;margin:10px 0 0;padding:12px;border:0;border-radius:14px;font-weight:900;letter-spacing:.2em;font-size:1rem;color:#fff;background:linear-gradient(180deg,#ff6b6b,#d4202a 55%,#8e0f18);box-shadow:0 5px 0 #5a0810,0 10px 20px rgba(0,0,0,.5);text-shadow:0 1px 2px rgba(0,0,0,.5)}
+.m-btn:active{transform:translateY(4px);box-shadow:0 1px 0 #5a0810}.m-btn:disabled{filter:grayscale(.8);opacity:.6}
+.lever{position:absolute;right:0;top:34%;width:34px;height:110px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.lever::before{content:"";position:absolute;left:0;top:36px;width:14px;height:38px;border-radius:0 8px 8px 0;background:linear-gradient(90deg,#6b4a10,#e0bb6a,#8a6a22)}
+.lever i{position:absolute;left:10px;top:0;width:12px;height:110px;transform-origin:50% 50%;animation:none}
+.lever i::before{content:"";position:absolute;left:3px;top:14px;width:6px;height:82px;border-radius:4px;background:linear-gradient(90deg,#8a8a95,#f4f4fa,#7a7a85)}
+.lever i::after{content:"";position:absolute;left:-7px;top:-6px;width:26px;height:26px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ff9a9a,#e0202c 55%,#6d0710);box-shadow:0 3px 8px rgba(0,0,0,.6)}
+.lever.pull i{animation:pullL .9s ease-in-out}
+@keyframes pullL{0%{transform:rotate(0)}45%{transform:rotate(180deg)}60%{transform:rotate(180deg)}100%{transform:rotate(360deg)}}
+.slot{text-align:center}
+
 .bigwin{font-size:2rem;font-weight:900;letter-spacing:.04em;background:linear-gradient(90deg,#ffd24a,#ff4d6d,#ffd24a);-webkit-background-clip:text;background-clip:text;color:transparent;animation:pulse .5s ease-in-out infinite alternate}
 @keyframes pulse{from{transform:scale(1)}to{transform:scale(1.12)}}
 .shake{animation:shk .4s linear 4}@keyframes shk{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px) rotate(-1deg)}75%{transform:translateX(6px) rotate(1deg)}}
@@ -329,16 +358,45 @@ function showMarketEvent() {
     el('div', { class: 'mvgrid' }, mv.map(m => el('div', { class: 'mv' }, el('b', {}, m.c.name), el('div', { class: (m.p > 0 ? 'up' : m.p < 0 ? 'dn' : 'mu') + ' big' }, m.p === 0 ? '± 0 %' : (m.p > 0 ? '▲ ' : '▼ ') + fmtPct(Math.abs(m.p)).replace('+', '')), el('div', { class: 'mu' }, 'Kurs ' + m.price + ' G')))),
     el('div', { class: 'row' }, el('button', { onclick: () => { closeModal(); S.tab = 'aktien'; render(); } }, 'Zur Börse'), el('button', { class: 'sec', onclick: closeModal }, 'Schließen'))));
 }
+// ---- Automaten-Sounds (alle live per WebAudio erzeugt, keine Dateien) ----
+function sNoise(t0, d, vol, freq, q) { try { const c = S.actx; if (!c || false) return; const n = Math.max(1, Math.floor(c.sampleRate * d)), buf = c.createBuffer(1, n, c.sampleRate), ch = buf.getChannelData(0); for (let i = 0; i < n; i++) ch[i] = (Math.random() * 2 - 1) * (1 - i / n); const src = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); src.buffer = buf; f.type = 'bandpass'; f.frequency.value = freq || 2000; f.Q.value = q || 1; g.gain.value = vol || .1; src.connect(f); f.connect(g); g.connect(c.destination); src.start(c.currentTime + t0); } catch (e) {} }
+function sSweep(f1, f2, t0, d, type, vol) { try { const c = S.actx; if (!c || false) return; const o = c.createOscillator(), g = c.createGain(); o.type = type || 'sine'; o.frequency.setValueAtTime(f1, c.currentTime + t0); o.frequency.exponentialRampToValueAtTime(Math.max(20, f2), c.currentTime + t0 + d); g.gain.setValueAtTime(vol || .12, c.currentTime + t0); g.gain.exponentialRampToValueAtTime(.001, c.currentTime + t0 + d); o.connect(g); g.connect(c.destination); o.start(c.currentTime + t0); o.stop(c.currentTime + t0 + d + .02); } catch (e) {} }
+const sLever = () => { sSweep(140, 60, 0, .16, 'sine', .25); sNoise(0, .08, .18, 900, 2); sSweep(300, 120, .38, .12, 'sine', .2); sNoise(.38, .06, .14, 1500, 2); }; // Hebel: Ruck und Einrasten
+function sSpin() { // rotierendes Walzenrattern; gibt eine Stop-Funktion zurück
+  const c = S.actx; if (!c || false) return () => {}; let i = 0; const t = setInterval(() => { sNoise(0, .03, .07, 2600 + (i++ % 3) * 500, 3); if (i % 2) sSweep(90, 80, 0, .04, 'square', .02); }, 62); return () => clearInterval(t); }
+const sStop = i => { sSweep(190 - i * 8, 70, 0, .13, 'sine', .3); sNoise(0, .05, .2, 1200, 1.5); }; // Walze rastet ein: dumpfer Schlag
+function sTension(d) { sSweep(180, 1100, 0, d, 'sawtooth', .05); for (let k = 0; k < d * 9; k++) sNoise(k * .11, .02, .05 + k * .004, 3200, 3); } // Spannungsaufbau vor der letzten Walze
+function sCoin(t0, f, vol) { beep(f, t0, .35, 'sine', vol || .13); beep(f * 2, t0, .22, 'triangle', (vol || .13) * .5); }
+function sWin(n) { // Gewinn-Klingeln: kleine Gewinne = Münzen, größere = längere Tonfolge
+  const notes = [1047, 1319, 1568, 2093, 1568, 2093, 2637]; (n >= 4 ? notes : notes.slice(0, 4)).forEach((f, i) => sCoin(i * .09, f)); if (n >= 4) sNoise(.5, .5, .08, 6000, 1); }
+function sCount(win) { const steps = Math.min(14, Math.max(4, Math.round(win / 80))); for (let k = 0; k < steps; k++) sCoin(.5 + k * .075, 1800 + (k % 3) * 200, .05); }
+function sLose() { sSweep(330, 180, 0, .35, 'triangle', .1); }
+function sJackpot() { // „Ho-ho-ho“-Auftakt, Fanfare und Münzregen (eigene Komposition)
+  try { const c = S.actx; if (!c || false) return; [0, .32, .64].forEach(t => { const o = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(150, c.currentTime + t); o.frequency.exponentialRampToValueAtTime(105, c.currentTime + t + .24); f.type = 'lowpass'; f.frequency.value = 520; f.Q.value = 6; g.gain.setValueAtTime(.0001, c.currentTime + t); g.gain.exponentialRampToValueAtTime(.3, c.currentTime + t + .04); g.gain.exponentialRampToValueAtTime(.001, c.currentTime + t + .26); o.connect(f); f.connect(g); g.connect(c.destination); o.start(c.currentTime + t); o.stop(c.currentTime + t + .3); }); } catch (e) {}
+  const chords = [[392, 494, 587], [523, 659, 784], [587, 740, 880], [784, 988, 1175]]; chords.forEach((ch, i) => ch.forEach(f => { beep(f, 1.0 + i * .22, .45, 'sawtooth', .07); beep(f / 2, 1.0 + i * .22, .45, 'square', .04); }));
+  [1568, 1976, 2349, 3136].forEach((f, i) => sCoin(2.0 + i * .12, f, .12));
+  for (let k = 0; k < 28; k++) sCoin(2.6 + k * .09 + Math.random() * .04, 1500 + Math.random() * 2200, .05); sNoise(1.0, 1.6, .06, 5000, 0.8);
+}
+function machineEl(K, o) { // Spielautomat im Casino-Look: Kasten mit Lichterkette, Walzenfenster, Anzeigen und Hebel
+  const lamps = () => el('div', { class: 'bulbs' }, Array.from({ length: 11 }, () => el('i')));
+  const cells = [0, 1, 2, 3, 4].map(i => el('div', { class: 'reel' }, el('div', { class: 'strip' }, el('div', {}, o.reels ? o.reels[i] : '❔')))), lcd = (l, v, c) => { const b = el('b', {}, v); return [el('div', { class: c || '' }, el('small', {}, l), b), b]; };
+  const [gBox, gB] = lcd('GUTHABEN', fmt(o.bal) + ' P'), [eBox, eB] = lcd('EINSATZ', K.stake + ' P'), [wBox, wB] = lcd('GEWINN', fmt(o.win || 0) + ' P', 'gw');
+  const lever = el('div', { class: 'lever', title: 'Hebel ziehen', onclick: () => o.pull && o.pull(lever) }, el('i'));
+  const btn = el('button', { class: 'm-btn', disabled: !!o.disabled, onclick: () => o.pull && o.pull(lever) }, o.btnText || 'DREHEN');
+  const root = el('div', { class: 'mwrap' }, el('div', { class: 'mach' }, el('div', { class: 'm-mq' }, lamps(), el('b', {}, 'FORTUNA FRUITS'), el('small', {}, 'DELUXE'), lamps()),
+    el('div', { class: 'm-win' }, el('div', { class: 'reels' }, cells), el('div', { class: 'm-line' })), el('div', { class: 'm-lcd' }, gBox, eBox, wBox), o.noBtn ? '' : btn), lever);
+  return { root, cells, mach: root.querySelector('.mach'), gB, wB, lever, btn };
+}
+function pullLever(lv) { sLever(); lv.classList.remove('pull'); void lv.offsetWidth; lv.classList.add('pull'); }
 function slotCard(a) {
   const st = S.st, K = st.slot, mine = st.account ? st.account.P : 0, last = K.last, can = !K.owner && mine >= K.stake;
-  const reels = el('div', { class: 'reels' }, [0, 1, 2, 3, 4].map(i => el('div', { class: 'reel' }, last ? last.reels[i] : '❔')));
-  a.append(el('div', { class: 'slot' }, el('div', { class: 'mu', style: 'letter-spacing:.3em;text-transform:uppercase' }, 'Spielautomat'), el('h2', {}, el('span', { style: 'color:#fff;-webkit-text-fill-color:#fff' }, '🎰 '), 'Fortuna Fruits'), reels,
-    K.owner ? el('div', { class: 'mu' }, 'Als Casino-Besitzer darfst du nicht am eigenen Automaten spielen.') : el('button', { class: 'w', disabled: !can, onclick: () => slotGo() }, can ? `Drehen · ${K.stake} P Einsatz` : `Zu wenig P (Einsatz ${K.stake} P)`),
-    el('div', { class: 'mu', style: 'margin-top:6px' }, `Dein Guthaben: ${fmt(mine)} P · Einsatz geht ans Casino`),
-    el('div', { class: 'pt' }, el('span', {}, '3 gleiche Früchte'), el('b', {}, '50 P (Einsatz zurück)'), el('span', {}, '4 gleiche Früchte'), el('b', {}, '200 P'), el('span', {}, '5 gleiche Früchte'), el('b', {}, '1.000 P'), el('span', {}, '5 × 🍍 Goldene Ananas'), el('b', { style: 'color:#ffd24a' }, '2.000 P'), el('span', { class: 'mu' }, '0–2 gleiche'), el('span', { class: 'mu' }, 'kein Gewinn'))));
+  const M = machineEl(K, { reels: last ? last.reels : null, bal: mine, win: last ? last.win : 0, disabled: !can, btnText: K.owner ? 'NUR FÜR MITSPIELER' : can ? `DREHEN · ${K.stake} P` : `ZU WENIG P`, pull: lv => { if (!can) return showErr(K.owner ? 'Der Casino-Besitzer darf nicht spielen.' : `Du brauchst mindestens ${K.stake} P`); pullLever(lv); setTimeout(slotGo, 450); } });
+  a.append(el('div', { class: 'slot' }, el('div', { class: 'mu', style: 'letter-spacing:.3em;text-transform:uppercase;margin-bottom:8px' }, 'Spielautomat'), M.root,
+    el('div', { class: 'mu', style: 'margin-top:10px' }, 'Einsatz geht ans Casino · Hebel ziehen oder Button drücken'),
+    el('div', { class: 'pt', style: 'max-width:340px;margin-left:auto;margin-right:auto' }, el('span', {}, '3 gleiche Früchte'), el('b', {}, '50 P (Einsatz zurück)'), el('span', {}, '4 gleiche Früchte'), el('b', {}, '200 P'), el('span', {}, '5 gleiche Früchte'), el('b', {}, '1.000 P'), el('span', {}, '5 × 🍍 Goldene Ananas'), el('b', { style: 'color:#ffd24a' }, '2.000 P'), el('span', { class: 'mu' }, '0–2 gleiche'), el('span', { class: 'mu' }, 'kein Gewinn'))));
 }
 function slotGo() { S.slotWant = true; try { S.actx = S.actx || new (window.AudioContext || window.webkitAudioContext)(); S.actx.resume(); } catch (e) {} act('slotSpin').then(r => { if (r === undefined) S.slotWant = false; }); }
-function beep(f, t0, d, type, vol) { try { const c = S.actx; if (!c) return; const o = c.createOscillator(), g = c.createGain(); o.type = type || 'square'; o.frequency.value = f; g.gain.setValueAtTime(vol || .12, c.currentTime + t0); g.gain.exponentialRampToValueAtTime(.001, c.currentTime + t0 + d); o.connect(g); g.connect(c.destination); o.start(c.currentTime + t0); o.stop(c.currentTime + t0 + d + .02); } catch (e) {} }
+function beep(f, t0, d, type, vol) { try { const c = S.actx; if (!c || false) return; const o = c.createOscillator(), g = c.createGain(); o.type = type || 'square'; o.frequency.value = f; g.gain.setValueAtTime(vol || .12, c.currentTime + t0); g.gain.exponentialRampToValueAtTime(.001, c.currentTime + t0 + d); o.connect(g); g.connect(c.destination); o.start(c.currentTime + t0); o.stop(c.currentTime + t0 + d + .02); } catch (e) {} }
 function horn() { for (let i = 0; i < 4; i++) { beep(392, i * .42, .3, 'sawtooth', .16); beep(523, i * .42, .3, 'sawtooth', .12); } [523, 659, 784, 1047].forEach((f, i) => beep(f, 1.8 + i * .12, .25, 'triangle', .14)); }
 function checkSlot() {
   const st = S.st; if (!st || !st.slot || !st.slot.last) return; const L = st.slot.last;
@@ -346,18 +404,22 @@ function checkSlot() {
   S.slotSeen = L.id; S.slotWant = false; showSlot(L);
 }
 function showSlot(L) {
-  const st = S.st, K = st.slot, cells = L.reels.map(() => el('div', { class: 'reel spin' }, '🍒')), res = el('div', { style: 'min-height:84px;margin-top:6px' }), bal = el('div', { class: 'mu' }, ' '), btns = el('div', { class: 'row', style: 'margin-top:10px' });
-  const box = el('div', { class: 'slot', style: 'border:0;box-shadow:none;background:none' }, el('h2', {}, el('span', { style: 'color:#fff;-webkit-text-fill-color:#fff' }, '🎰 '), 'Fortuna Fruits'), el('div', { class: 'reels' }, cells), res, bal, btns);
-  openModal(box, 'slotm'); const all = K.fruits, tick = setInterval(() => cells.forEach(c => { if (c.classList.contains('spin')) c.textContent = all[Math.floor(Math.random() * all.length)]; }), 90);
-  beep(220, 0, .08, 'square', .06);
-  cells.forEach((c, i) => setTimeout(() => { c.classList.remove('spin'); c.classList.add('stop'); c.textContent = L.reels[i]; beep(300 + i * 60, 0, .1, 'square', .08); }, 900 + i * 450));
+  const st = S.st, K = st.slot, now = st.account ? st.account.P : 0, before = now + L.stake - L.win, all = K.fruits;
+  const M = machineEl(K, { reels: null, bal: before, win: 0, btnText: `NOCHMAL · ${L.stake} P`, pull: lv => { pullLever(lv); setTimeout(() => { closeModal(); slotGo(); }, 450); } }), res = el('div', { style: 'min-height:78px;margin-top:10px;text-align:center' });
+  M.btn.disabled = true; M.btn.style.opacity = .5; const wrap = el('div', {}, M.root, res, el('button', { class: 'sec w', style: 'margin-top:10px', onclick: closeModal }, 'Schließen'));
+  openModal(wrap, 'slotm'); pullLever(M.lever); M.mach.classList.add('go');
+  const rnd = () => all[Math.floor(Math.random() * all.length)];
+  M.cells.forEach(c => { const strip = c.firstChild; strip.innerHTML = ''; const syms = Array.from({ length: 10 }, rnd); [...syms, ...syms].forEach(x => strip.append(el('div', {}, x))); c.classList.add('spin'); }); // endlos laufende Symbolspalte
+  const four = L.reels.slice(0, 4), cnt = {}; four.forEach(x => cnt[x] = (cnt[x] || 0) + 1); const tension = Math.max(...Object.values(cnt)) >= 3 && (L.n >= 3 || Math.random() < .5), extra = tension ? 1100 : 0, stopSnd = sSpin(); // Spannung: letzte Walze läuft länger
+  if (tension) setTimeout(() => sTension(1.1), 1000 + 3 * 450 + 200);
+  M.cells.forEach((c, i) => setTimeout(() => { c.classList.remove('spin'); const strip = c.firstChild; strip.innerHTML = ''; strip.append(el('div', {}, L.reels[i])); c.classList.add('stop'); sStop(i); if (i === 4) stopSnd(); }, 1000 + i * 450 + (i === 4 ? extra : 0)));
   setTimeout(() => {
-    clearInterval(tick); const fr = L.fruit; if (L.win && fr) cells.forEach((c, i) => { if (L.reels[i] === fr) c.classList.add('hit'); }); bal.textContent = `Guthaben: ${fmt(st.account ? st.account.P : 0)} P`;
-    if (L.n === 5) { res.append(el('div', { class: 'bigwin' }, L.special ? '🍍 MEGA-JACKPOT 🍍' : '💰 GROSSER GEWINN 💰'), el('div', { style: 'font-size:1.6rem;font-weight:800;color:#ffd24a' }, `+${fmt(L.win)} P`)); box.classList.add('shake'); horn(); confetti(['#ffd24a', '#ff4d6d', '#b58cff', '#35d391', '#ffffff']); setTimeout(() => confetti(['#ffd24a', '#ff4d6d', '#ffffff']), 1200); try { navigator.vibrate && navigator.vibrate([200, 100, 200, 100, 400]); } catch (e) {} }
-    else if (L.win) { res.append(el('div', { style: 'font-size:1.4rem;font-weight:800;color:#35d391' }, `${L.n} gleiche – +${fmt(L.win)} P`), el('div', { class: 'mu' }, L.win === L.stake ? 'Einsatz zurück' : `Gewinn nach Einsatz: ${fmt(L.win - L.stake)} P`)); [523, 659, 784].forEach((f, i) => beep(f, i * .1, .2, 'triangle', .12)); if (L.n === 4) confetti(['#ffd24a', '#35d391']); }
-    else { res.append(el('div', { style: 'font-size:1.2rem;font-weight:700;color:#9aa3b8' }, 'Kein Gewinn'), el('div', { class: 'mu' }, `Höchstens ${L.n} gleiche – ${fmt(L.stake)} P gehen ans Casino`)); beep(180, 0, .25, 'sawtooth', .07); }
-    btns.append(el('button', { onclick: () => { closeModal(); slotGo(); } }, `Nochmal · ${L.stake} P`), el('button', { class: 'sec', onclick: closeModal }, 'Schließen'));
-  }, 900 + 5 * 450 + 200);
+    M.mach.classList.remove('go'); M.gB.textContent = fmt(now) + ' P'; (() => { let k = 0; const t = setInterval(() => { k++; M.wB.textContent = fmt(Math.round(L.win * Math.min(1, k / 12))) + ' P'; if (k >= 12) clearInterval(t); }, 80); })(); const fr = L.fruit; if (L.win && fr) M.cells.forEach((c, i) => { if (L.reels[i] === fr) c.classList.add('hit'); });
+    M.btn.disabled = false; M.btn.style.opacity = 1;
+    if (L.n === 5) { M.mach.classList.add('win'); res.append(el('div', { class: 'bigwin' }, L.special ? '🍍 MEGA-JACKPOT 🍍' : '💰 GROSSER GEWINN 💰'), el('div', { style: 'font-size:1.6rem;font-weight:800;color:#ffd24a' }, `+${fmt(L.win)} P`)); wrap.classList.add('shake'); sWin(5); sJackpot(); confetti(['#ffd24a', '#ff4d6d', '#b58cff', '#35d391', '#ffffff']); setTimeout(() => confetti(['#ffd24a', '#ff4d6d', '#ffffff']), 1200); try { navigator.vibrate && navigator.vibrate([200, 100, 200, 100, 400]); } catch (e) {} }
+    else if (L.win) { res.append(el('div', { style: 'font-size:1.4rem;font-weight:800;color:#35d391' }, `${L.n} gleiche – +${fmt(L.win)} P`), el('div', { class: 'mu' }, L.win === L.stake ? 'Einsatz zurück' : `Gewinn nach Einsatz: ${fmt(L.win - L.stake)} P`)); sWin(L.n); sCount(L.win); if (L.n === 4) confetti(['#ffd24a', '#35d391']); }
+    else { res.append(el('div', { style: 'font-size:1.2rem;font-weight:700;color:#9aa3b8' }, 'Kein Gewinn'), el('div', { class: 'mu' }, `Höchstens ${L.n} gleiche – ${fmt(L.stake)} P gehen ans Casino`)); sLose(); }
+  }, 1000 + 5 * 450 + 250 + extra);
 }
 function checkTier() {
   const st = S.st; if (!st || st.status !== 'running' || !st.card) return;
